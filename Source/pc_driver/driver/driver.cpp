@@ -1252,7 +1252,13 @@ public:
         udpL_.Start(GetI(kUdpPortL));
         head_.Start(GetI(kHeadPort));
         hand_.Start(GetI(kHandPort));
-        if (GetB(kHmdEnabled)) {            // o HMD precisa ser adicionado antes dos controles (indice 0)
+        bool makeHmd = GetB(kHmdEnabled);
+        bool noPhoneSession = false;        // SteamVR aberto sem o celular (ex.: por um jogo): sem headset, sem tela cheia, sem paineis
+        if (makeHmd && SkipHmdWithoutPhone()) {
+            makeHmd = false; noPhoneSession = true;
+            RestoreDisplayLayout();         // se uma sessao anterior fechou de forma abrupta, ainda devolve o monitor principal original
+        }
+        if (makeHmd) {                      // o HMD precisa ser adicionado antes dos controles (indice 0)
             RestoreDisplayLayout();         // sobra de uma sessao anterior que fechou de forma abrupta
             std::string hdev; uint32_t hstatus = 0;
             PrepareHeadsetMonitor(hdev, hstatus);
@@ -1275,8 +1281,8 @@ public:
             VRSettings()->SetFloat("power", "turnOffScreensTimeout", 86400.f, &pe);
             VRSettings()->SetBool("power", "turnOffControllersOnStandby", false, &pe);
         }
-        if (GetB(kConfigOverlay, true)) LaunchConfigApp();
-        if (GetB(kWebAutostart, true)) LaunchWebApp();          // painel WEB no celular: sobe e desce junto com o SteamVR
+        if (!noPhoneSession && GetB(kConfigOverlay, true)) LaunchConfigApp();
+        if (!noPhoneSession && GetB(kWebAutostart, true)) LaunchWebApp();       // painel WEB no celular: sobe e desce junto com o SteamVR
         return VRInitError_None;
     }
 
@@ -1320,6 +1326,21 @@ private:
     static void LaunchWebApp();
     static void StopWebApp();
     void Loop();
+
+    // true = NAO criar o headset nesta sessao: hmd_need_phone esta ligado e o celular nao esta transmitindo a pose (UDP head_port).
+    // O Roblox (e outros apps) abrem o SteamVR sozinhos; sem o celular nao faz sentido ocupar a tela com o VR. Da ate ~2,5 s para a pose chegar.
+    bool SkipHmdWithoutPhone() {
+        if (!GetB(kNeedPhone)) return false;
+        for (int i = 0; i < 25; ++i) {
+            const HeadReceiver::Info hi = head_.Get();
+            if (hi.any && hi.age < 1.0f) return false;           // celular transmitindo: VR de verdade
+            Sleep(100);
+        }
+        DiagLog("Headset NAO criado: o celular nao esta transmitindo a pose (UDP %d). Inicie o rastreamento no app ANTES do SteamVR "
+                "(ou use o stormvr_watcher), ou desmarque 'hmd_need_phone'.", GetI(kHeadPort));
+        DLog("[stormvr] SteamVR aberto sem o celular: headset, tela cheia e paineis ignorados nesta sessao");
+        return true;
+    }
 
     std::unique_ptr<KbController> pad_[HAND_COUNT];
     std::thread thread_;

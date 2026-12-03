@@ -114,6 +114,8 @@ inline const FloatSetting kEspTimeout = { "esp_timeout",  0.5f, 0.1f, 3.0f };
 // ============================================================ Headset (HMD) StormVR
 // Geometria (lida na ativacao do driver; mudar exige reiniciar o SteamVR)
 inline const BoolSetting  kHmdEnabled = { "hmd_enabled", true };      // false = nao cria o headset (usa so os controles)
+inline const BoolSetting  kNeedPhone  = { "hmd_need_phone", true };   // true = so cria o headset (janela de tela cheia, monitor, paineis) se o CELULAR estiver transmitindo a pose
+                                                                      // quando o SteamVR inicia. Evita a tela de VR quando um app (ex.: Roblox) abre o SteamVR sozinho. false = sempre cria
 inline const IntSetting   kHmdWinX = { "hmd_win_x", 0, -32768, 32768 };   // janela do compositor na area de trabalho
 inline const IntSetting   kHmdWinY = { "hmd_win_y", 0, -32768, 32768 };   // (coloque sobre o MONITOR VIRTUAL capturado pelo Sunshine)
 inline const IntSetting   kHmdWinW = { "hmd_win_w", 1920, 640, 7680 };    // largura total = 2 olhos lado a lado

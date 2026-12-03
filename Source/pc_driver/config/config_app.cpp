@@ -496,6 +496,7 @@ static void Layout() {
         button(30, 310, 170, 34, L"Atualizar", BTN_MON_REFRESH);
         button(206, 310, 170, 34, L"Identificar", BTN_IDENTIFY);
         button(382, 310, 188, 34, L"Restaurar principal", BTN_RESTORE_PRIMARY);
+        check(30, 350, 540, L"Só criar o headset com o celular conectado (reinicie)", kNeedPhone.key, kNeedPhone.def);
         check(30, 392, 540, L"Tornar principal ao abrir o SteamVR (restaura ao fechar)", kMakePrimary.key, kMakePrimary.def);
         cycle(30, 436, 540, L"Resolução do monitor:", &kHmdResMode, &kOptRes, 50);
         cycle(30, 480, 540, L"Taxa de atualização:", &kHmdHzMode, &kOptHz, 50);
@@ -1254,7 +1255,7 @@ static void VisitAll(const Visitor& v) {
     for (int h = 0; h < HAND_COUNT; ++h) for (int i = 0; i < P_COUNT; ++i) v.i(kBind[h][i]);
     for (const char* k : { kKeysEnabled, kFollowHmd, kEnabled[0], kEnabled[1], kWebAutostart }) v.b(k, true);
     v.b(kFollowHmdRot, false);
-    for (const BoolSetting* b : { &kSwap, &kComboRecenter, &kAutoCenter, &kAutoZeroConn, &kHmdEnabled, &kArmEnabled, &kHideLost, &kForceFs, &kMakePrimary, &kCtlQuat, &kHmdMonitor, &kAntiIdle }) v.b(b->key, b->def);
+    for (const BoolSetting* b : { &kSwap, &kComboRecenter, &kAutoCenter, &kAutoZeroConn, &kHmdEnabled, &kNeedPhone, &kArmEnabled, &kHideLost, &kForceFs, &kMakePrimary, &kCtlQuat, &kHmdMonitor, &kAntiIdle }) v.b(b->key, b->def);
     for (int h = 0; h < HAND_COUNT; ++h) for (int a = 0; a < A_COUNT; ++a) {
         std::string k = KeySetting(h, a); IntSetting is = { k.c_str(), DefaultKey(h, a), 0, 255 }; v.i(is);
     }

@@ -99,6 +99,7 @@
     "auto_center": true,
     "auto_zero_connect": true,
     "hmd_enabled": true,
+    "hmd_need_phone": true,
     "hmd_win_x": 0,
     "hmd_win_y": 0,
     "hmd_win_w": 1920,
