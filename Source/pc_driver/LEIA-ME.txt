@@ -89,6 +89,21 @@ CELULAR COMO CONTROLE NO PC (UDP)
   no Diagnostico. Aba ESP32: "O controle comanda a mao" = Pelo controle usa a mao escolhida no app; "Canal do ESP32" escolhe
   Wi-Fi/Bluetooth. Usar ESP32 E celular ao mesmo tempo como dois controles no PC ainda nao e suportado.
 
+VR SO COM O CELULAR CONECTADO (NOVO - hmd_need_phone + watcher)
+  Problema: apps como o Roblox abrem o SteamVR sozinhos (mesmo sem voce querer VR). Antes, o driver sempre criava o headset:
+  a tela cheia do VR aparecia no seu monitor, o monitor principal do Windows era trocado e os paineis subiam.
+  Agora (padrao): o driver SO cria o headset se o celular estiver transmitindo a pose (UDP 5556) quando o SteamVR inicia.
+  Sem o celular, o SteamVR fica sem headset nessa sessao (sem tela cheia, sem trocar o monitor, sem abrir paineis); os controles
+  continuam existindo. O motivo aparece em vrserver.txt ("stormvr") e na aba Diagnostico.
+  Desligar: desmarque "So criar o headset com o celular conectado" na aba Headset (ou hmd_need_phone=false em
+  steamvr.vrsettings, secao driver_stormvr) e reinicie o SteamVR. false = comportamento antigo (sempre cria).
+  ORDEM NOVA: 1) inicie o rastreamento no app do celular  2) o SteamVR abre (veja o watcher abaixo, ou abra na mao).
+  WATCHER (watcher\stormvr_watcher.py, so Python 3): fica ouvindo a porta 5556 e abre o SteamVR sozinho quando o celular comeca
+  a transmitir; com o SteamVR aberto ele solta a porta para o driver. Se voce fechar o SteamVR com o celular ainda transmitindo,
+  ele nao reabre sozinho (so rearma apos ~5 s de silencio do celular). install.bat copia o watcher; rode uma vez
+  watcher\watcher_autostart_ligar.bat para iniciar com o Windows (watcher_autostart_desligar.bat remove). Log: %LOCALAPPDATA%\StormVR\watcher.log
+  Obs.: a janelinha de status do proprio SteamVR (vrmonitor) ainda pode aparecer quando um jogo o abre: ela nao e do StormVR.
+
 ESCOLHA DO MONITOR DO HEADSET (aba Headset) - agora so 2 passos
   1) clique no monitor (use "Identificar" para ver o numero grande em cada tela)   2) reinicie o SteamVR.
   O driver torna esse monitor o PRINCIPAL do Windows enquanto o SteamVR estiver aberto (a barra de tarefas e as janelas
