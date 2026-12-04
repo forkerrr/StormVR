@@ -1169,6 +1169,7 @@ private:
             }
             CloseHandle(hp);
         }
+        if (cache_.size() >= 256) cache_.clear();           // teto: sem crescimento ilimitado em sessoes muito longas (so custa reabrir o processo)
         cache_[pid] = r;
         return r;
     }
@@ -1245,18 +1246,21 @@ public:
     EVRInitError Init(IVRDriverContext* ctx) override {
         VR_INIT_SERVER_DRIVER_CONTEXT(ctx);
         DLog("[stormvr] Init");
-        timeBeginPeriod(1);
         OpenLive();
         udpL_.SetForced(HAND_LEFT);
-        udp_.Start(GetI(kUdpPort));
-        udpL_.Start(GetI(kUdpPortL));
-        head_.Start(GetI(kHeadPort));
-        hand_.Start(GetI(kHandPort));
+        head_.Start(GetI(kHeadPort));       // primeiro: alem de receber a pose, serve de sonda "o celular esta conectado?"
         bool makeHmd = GetB(kHmdEnabled);
-        bool noPhoneSession = false;        // SteamVR aberto sem o celular (ex.: por um jogo): sem headset, sem tela cheia, sem paineis
+        bool noPhoneSession = false;        // SteamVR aberto sem o celular (ex.: por um jogo): sessao OCIOSA, sem headset/tela/paineis/portas/loop
         if (makeHmd && SkipHmdWithoutPhone()) {
             makeHmd = false; noPhoneSession = true;
+            head_.Stop();                   // solta a porta da pose: ela e da MAQUINA toda (outro usuario/sessao pode precisar dela)
             RestoreDisplayLayout();         // se uma sessao anterior fechou de forma abrupta, ainda devolve o monitor principal original
+        }
+        if (!noPhoneSession) {
+            timeBeginPeriod(1); timerRaised_ = true;     // timer de 1 ms e GLOBAL no Windows (mais consumo): so enquanto ha VR de verdade
+            udp_.Start(GetI(kUdpPort));
+            udpL_.Start(GetI(kUdpPortL));
+            hand_.Start(GetI(kHandPort));
         }
         if (makeHmd) {                      // o HMD precisa ser adicionado antes dos controles (indice 0)
             RestoreDisplayLayout();         // sobra de uma sessao anterior que fechou de forma abrupta
@@ -1273,9 +1277,11 @@ public:
         for (int h = 0; h < HAND_COUNT; ++h)
             VRServerDriverHost()->TrackedDeviceAdded(pad_[h]->Serial(), TrackedDeviceClass_Controller, pad_[h].get());
 
-        running_ = true;
-        thread_ = std::thread([this] { Loop(); });
-        if (GetB(kAntiIdle)) {                                   // melhor esforco: o SteamVR pode ignorar/recusar estas chaves
+        if (!noPhoneSession) {              // sessao ociosa: nenhuma thread (o Loop gira a ~500 Hz e le teclado/config)
+            running_ = true;
+            thread_ = std::thread([this] { Loop(); });
+        }
+        if (!noPhoneSession && GetB(kAntiIdle)) {                                   // melhor esforco: o SteamVR pode ignorar/recusar estas chaves
             EVRSettingsError pe;
             VRSettings()->SetBool("power", "pauseCompositorOnStandby", false, &pe);
             VRSettings()->SetFloat("power", "turnOffScreensTimeout", 86400.f, &pe);
@@ -1300,7 +1306,7 @@ public:
         pad_[HAND_RIGHT].reset();
         pad_[HAND_LEFT].reset();
         CloseLive();
-        timeEndPeriod(1);
+        if (timerRaised_) { timeEndPeriod(1); timerRaised_ = false; }
         VR_CLEANUP_SERVER_DRIVER_CONTEXT();
     }
 
@@ -1336,15 +1342,16 @@ private:
             if (hi.any && hi.age < 1.0f) return false;           // celular transmitindo: VR de verdade
             Sleep(100);
         }
-        DiagLog("Headset NAO criado: o celular nao esta transmitindo a pose (UDP %d). Inicie o rastreamento no app ANTES do SteamVR "
-                "(ou use o stormvr_watcher), ou desmarque 'hmd_need_phone'.", GetI(kHeadPort));
-        DLog("[stormvr] SteamVR aberto sem o celular: headset, tela cheia e paineis ignorados nesta sessao");
+        DiagLog("Sem headset: celular nao transmite a pose (UDP %d). Veja hmd_need_phone", GetI(kHeadPort));
+        DLog("[stormvr] SteamVR aberto SEM o celular transmitindo a pose (UDP %d): sessao ociosa (sem headset, tela cheia, paineis, portas "
+             "nem loop). Inicie o rastreamento no app antes do SteamVR, ou desligue hmd_need_phone.", GetI(kHeadPort));
         return true;
     }
 
     std::unique_ptr<KbController> pad_[HAND_COUNT];
     std::thread thread_;
     std::atomic<bool> running_{ false };
+    bool timerRaised_ = false;                  // timeBeginPeriod(1) ativo (so em sessao com VR)
     int profile_ = PF_OCULUS;
     bool SendCtl(uint32_t key, uint8_t cmd, uint8_t arg0 = 0) { return udp_.SendCmdTo(key, cmd, arg0) || udpL_.SendCmdTo(key, cmd, arg0); }
     CtlRx udp_;      // porta do controle direito (e legado, mao pela flag)
