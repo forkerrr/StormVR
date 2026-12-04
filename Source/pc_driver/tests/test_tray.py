@@ -136,9 +136,24 @@ if T.IS_WIN:
     check("'Sair' encerra a bandeja limpo (thread termina)", not th.is_alive())
     time.sleep(0.3)
     g1, usr1 = gdi_user_objects()
-    print("  (objetos GDI: %d -> %d | USER: %d -> %d)" % (g0, g1, usr0, usr1))
-    check("sem vazamento de objetos GDI (icones/bitmaps liberados)", g1 <= g0 + 1)
-    check("sem vazamento de objetos USER (janela/menus liberados)", usr1 <= usr0 + 1)
+    print("  (objetos GDI: %d -> %d | USER: %d -> %d apos o 1o ciclo: inclui a inicializacao unica da GUI do processo)" % (g0, g1, usr0, usr1))
+
+    # Vazamento de verdade cresce a CADA ciclo; a inicializacao unica da GUI nao. Repete criar/fechar (com os 4 icones) varias vezes.
+    def cycle():
+        a = T.TrayApp(watcher, lambda m: logs.append(m), hooks)
+        t = threading.Thread(target=a.run, daemon=True); t.start()
+        ok = a.ready.wait(15) and a.hwnd
+        for stt in ("vr", "idle", "paused", "closed"): a._icon(stt)
+        u32.PostMessageW(a.hwnd, T.WM_COMMAND, T.ID_QUIT, 0)
+        t.join(8)
+        return ok and not t.is_alive()
+    cyc_ok = all(cycle() for _ in range(6))
+    time.sleep(0.3)
+    g2, usr2 = gdi_user_objects()
+    print("  (apos mais 6 ciclos completos: GDI %d -> %d | USER %d -> %d)" % (g1, g2, usr1, usr2))
+    check("6 ciclos abrir/fechar a bandeja terminam limpos", cyc_ok)
+    check("sem vazamento de objetos GDI por ciclo (icones/bitmaps liberados)", g2 <= g1 + 1)
+    check("sem vazamento de objetos USER por ciclo (janela/menus/icones liberados)", usr2 <= usr1 + 1)
     check("nenhum erro registrado pela bandeja", not [l for l in logs if "Erro" in l])
 else:
     print("(parte B - Windows - pulada neste sistema)")
