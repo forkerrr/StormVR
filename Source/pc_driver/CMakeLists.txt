@@ -44,3 +44,13 @@ set_target_properties(stormvr_gamepad PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/package/StormVR_Gamepad"
   RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_SOURCE_DIR}/package/StormVR_Gamepad"
   RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_SOURCE_DIR}/package/StormVR_Gamepad")
+
+# ---------- Testes (opcional, desligado por padrao): cmake -DSTORMVR_BUILD_TESTS=ON
+# driver_gate_test carrega a driver_stormvr.dll com um "SteamVR de mentira" e confere a regra hmd_need_phone (ver tests/).
+option(STORMVR_BUILD_TESTS "Compila os testes do driver (nao precisa de SteamVR)" OFF)
+if(STORMVR_BUILD_TESTS)
+  add_executable(driver_gate_test tests/driver_gate_test.cpp)
+  target_include_directories(driver_gate_test PRIVATE "${OPENVR_SDK}/headers" common)
+  target_link_libraries(driver_gate_test PRIVATE ws2_32)
+  add_dependencies(driver_gate_test driver_stormvr)
+endif()

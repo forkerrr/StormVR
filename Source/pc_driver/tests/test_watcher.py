@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Teste do stormvr_watcher.py (Windows e Linux), sem SteamVR: usa um processo "falso" no lugar do vrserver e pacotes UDP simulados.
+Uso:  python tests/test_watcher.py        (codigo de saida 0 = tudo certo)"""
+import os, shutil, socket, subprocess, sys, tempfile, threading, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+WATCHER = os.path.join(HERE, "..", "watcher", "stormvr_watcher.py")
+IS_WIN = os.name == "nt"
+PORT = 15556
+PKT = b"STH1" + b"\0" * 56          # KbtHeadPacket valido: magic + 60 bytes
+tmp = tempfile.mkdtemp(prefix="stormvr_wt_")
+FAKE_NAME = "fakevr.exe" if IS_WIN else "fakevr"
+FAKE = os.path.join(tmp, FAKE_NAME)
+MARK = os.path.join(tmp, "launched")
+
+if IS_WIN:      # processo "vrserver" falso: copia do ping.exe com outro nome (espera ~N-1 s)
+    shutil.copy(os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "ping.exe"), FAKE)
+    def fake_cmd(secs): return [FAKE, "-n", str(secs + 1), "127.0.0.1"]
+else:
+    os.symlink("/bin/sleep", FAKE)
+    def fake_cmd(secs): return [FAKE, str(secs)]
+
+# "abrir o SteamVR" de mentira: cria o marcador e sobe o processo falso por 7 s
+HELPER = os.path.join(tmp, "fake_steamvr.py")
+with open(HELPER, "w") as f:
+    f.write("import subprocess, sys\nopen(%r, 'w').close()\nsubprocess.Popen(%r, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
+            % (MARK, fake_cmd(7)))
+
+def send(n, gap=0.02, junk=False):
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    for _ in range(n):
+        s.sendto(b"JUNK" + b"\0" * 10 if junk else PKT, ("127.0.0.1", PORT)); time.sleep(gap)
+    s.close()
+
+def fake_running():
+    if IS_WIN:
+        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq " + FAKE_NAME, "/NH"], capture_output=True, text=True).stdout
+        return FAKE_NAME.lower() in out.lower()
+    return subprocess.run(["pgrep", "-x", FAKE_NAME], capture_output=True).returncode == 0
+
+def kill_fake():
+    if IS_WIN: subprocess.run(["taskkill", "/F", "/IM", FAKE_NAME], capture_output=True)
+    else: subprocess.run(["pkill", "-x", FAKE_NAME], capture_output=True)
+
+def can_bind():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try: s.bind(("0.0.0.0", PORT)); return True
+    except OSError: return False
+    finally: s.close()
+
+def wait_until(cond, timeout):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        if cond(): return True
+        time.sleep(0.2)
+    return cond()
+
+results = []
+def check(name, cond):
+    results.append(cond); print(("PASS  " if cond else "FAIL  ") + name, flush=True)
+
+cmd = [sys.executable, WATCHER, "--port", str(PORT), "--proc", FAKE_NAME, "--quiet-rearm", "2", "--poll", "0.3",
+       "--launch-cmd", '"%s" "%s"' % (sys.executable, HELPER), "--verbose"]
+w = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+logs = []
+threading.Thread(target=lambda: [logs.append(l.rstrip()) for l in w.stdout], daemon=True).start()
+try:
+    time.sleep(2.0)
+    check("watcher segura a porta com o SteamVR fechado", not can_bind())
+    send(30, junk=True); time.sleep(0.8)
+    check("pacotes invalidos NAO abrem o SteamVR", not os.path.exists(MARK))
+    send(3); time.sleep(3)
+    check("so 3 pacotes validos NAO abrem o SteamVR", not os.path.exists(MARK))
+    send(20)
+    check("celular transmitindo ABRE o SteamVR", wait_until(lambda: os.path.exists(MARK) and fake_running(), 15))
+    check("watcher SOLTA a porta para o driver quando o SteamVR esta aberto", wait_until(can_bind, 8))
+    # o celular continua transmitindo enquanto o SteamVR roda e depois que ele fecha
+    stop = [False]
+    def keep():
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        while not stop[0]:
+            try: s.sendto(PKT, ("127.0.0.1", PORT))
+            except OSError: pass
+            time.sleep(0.02)
+    threading.Thread(target=keep, daemon=True).start()
+    wait_until(lambda: not fake_running(), 30)
+    os.remove(MARK); time.sleep(6)
+    check("SteamVR fechou com o celular ainda transmitindo: NAO reabre sozinho", not os.path.exists(MARK) and not fake_running())
+    stop[0] = True; time.sleep(4)             # celular quieto > 2 s -> rearma
+    send(20)
+    check("depois do celular ficar quieto e voltar: abre de novo", wait_until(lambda: os.path.exists(MARK), 15))
+finally:
+    w.terminate(); kill_fake(); shutil.rmtree(tmp, ignore_errors=True)
+print("\n--- log do watcher ---"); print("\n".join(logs))
+print("\nRESULTADO:", "TUDO OK" if all(results) and results else "FALHOU")
+sys.exit(0 if all(results) and results else 1)
