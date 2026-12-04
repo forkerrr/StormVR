@@ -46,17 +46,26 @@ jobs:
 
       - name: Teste do watcher (Windows real)
         shell: pwsh
-        run: python Source/pc_driver/tests/test_watcher.py
+        run: |
+          $out = python Source/pc_driver/tests/test_watcher.py 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          Write-Host $out
+          $esc = $out -replace '%','%25' -replace "`r",'' -replace "`n",'%0A'
+          Write-Host "::notice title=Resultado do teste do watcher (Windows)::$esc"
+          if ($code -ne 0) { throw "teste do watcher falhou" }
 
       - name: Teste do driver com SteamVR de mentira (cenarios 1 a 4)
         shell: pwsh
         run: |
           $dll = (Resolve-Path "Source/pc_driver/package/stormvr/bin/win64/driver_stormvr.dll").Path
           $exe = (Resolve-Path "build/Release/driver_gate_test.exe").Path
-          $fail = 0
+          $all = ""; $fail = 0
           foreach ($s in 1,2,3,4) {
-            Write-Host "=== cenario $s ==="
-            & $exe $s $dll
+            $o = & $exe $s $dll 2>&1 | Out-String
             if ($LASTEXITCODE -ne 0) { $fail++ }
+            Write-Host "=== cenario $s ==="; Write-Host $o
+            $all += "=== cenario $s ===`n$o`n"
           }
+          $esc = $all -replace '%','%25' -replace "`r",'' -replace "`n",'%0A'
+          Write-Host "::notice title=Resultado do teste do driver (Windows)::$esc"
           if ($fail -ne 0) { throw "$fail cenario(s) falharam" }
