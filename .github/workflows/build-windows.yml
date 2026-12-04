@@ -5,7 +5,8 @@ name: Build e testes (Windows)
 on:
   push:
     branches: [ main ]
-    paths: [ 'Source/pc_driver/**', '.github/workflows/build-windows.yml' ]
+    paths: [ 'Source/pc_driver/**', '.github/workflows/build-windows.yml', '.github/RELEASE_NOTES.md' ]
+    tags: [ 'v*' ]
   pull_request:
     paths: [ 'Source/pc_driver/**' ]
   workflow_dispatch:
@@ -13,6 +14,8 @@ on:
 jobs:
   build-test:
     runs-on: windows-latest
+    permissions:
+      contents: write        # so para criar a release quando o push for de uma tag v*
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -79,3 +82,59 @@ jobs:
           $esc = $all -replace '%','%25' -replace "`r",'' -replace "`n",'%0A'
           Write-Host "::notice title=Resultado do teste do driver (Windows)::$esc"
           if ($fail -ne 0) { throw "$fail cenario(s) falharam" }
+
+      # ------------------------------------------------------------------ release (zip pronto + instalador testado)
+      - name: Empacotar o zip da release
+        shell: pwsh
+        run: |
+          $ver = if ($env:GITHUB_REF -like 'refs/tags/*') { $env:GITHUB_REF_NAME } else { 'dev' }
+          $pc = "Source/pc_driver"; $rel = "rel"
+          New-Item -ItemType Directory -Force $rel | Out-Null
+          Copy-Item dist/stormvr "$rel/stormvr" -Recurse
+          if (Test-Path "$pc/package/StormVR_Gamepad/stormvr_gamepad.exe") { Copy-Item "$pc/package/StormVR_Gamepad" "$rel/StormVR_Gamepad" -Recurse }
+          Copy-Item "$pc/release/INSTALAR.bat" $rel
+          Copy-Item "$pc/LEIA-ME.txt" $rel
+          $zip = "StormVR-driver-pc-$ver.zip"
+          Compress-Archive -Path "$rel/*" -DestinationPath $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path "$zip.sha256" -Value "$hash  $zip" -Encoding ascii
+          "ZIP=$zip" | Out-File -Append -Encoding ascii $env:GITHUB_ENV
+          Write-Host "$zip  ($((Get-Item $zip).Length) bytes)  sha256=$hash"
+
+      - name: Testar o instalador do zip (SteamVR de mentira)
+        shell: pwsh
+        run: |
+          $tmp = Join-Path $env:RUNNER_TEMP "inst"; $fake = Join-Path $env:RUNNER_TEMP "FakeSteamVR"
+          Expand-Archive $env:ZIP $tmp
+          New-Item -ItemType Directory -Force "$fake/drivers" | Out-Null
+          $out = ""
+          foreach ($round in 1,2) {          # 2x: reinstalar por cima tem que funcionar
+            $o = cmd /c "`"$tmp\INSTALAR.bat`" `"$fake`" 2>&1" | Out-String
+            $out += "--- instalacao $round (codigo $LASTEXITCODE) ---`n$o"
+            if ($LASTEXITCODE -ne 0) { throw "INSTALAR.bat falhou na rodada ${round}:`n$o" }
+          }
+          $must = 'bin\win64\driver_stormvr.dll','bin\win64\stormvr_config.exe','bin\win64\openvr_api.dll','driver.vrdrivermanifest',
+                  'resources\settings\default.vrsettings','web\stormvr_web.py','painel_python\stormvr_painel.py',
+                  'watcher\stormvr_tray.py','watcher\stormvr_watcher.py','watcher\iniciar_watcher.bat','watcher\watcher_autostart_ligar.bat'
+          $miss = $must | Where-Object { -not (Test-Path "$fake\drivers\stormvr\$_") }
+          $out += "arquivos conferidos: $($must.Count); faltando: $($miss.Count)`n"
+          $out += "zip raiz: " + ((Get-ChildItem $tmp | ForEach-Object Name) -join ', ') + "`n"
+          Write-Host $out
+          $esc = $out -replace '%','%25' -replace "`r",'' -replace "`n",'%0A'
+          Write-Host "::notice title=Resultado do teste do instalador (Windows)::$esc"
+          if ($miss) { throw "faltando no destino: $($miss -join ', ')" }
+
+      - name: Criar a release (so em tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME; $repo = $env:GITHUB_REPOSITORY
+          gh release view $tag --repo $repo *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $env:ZIP "$($env:ZIP).sha256" --clobber --repo $repo
+          } else {
+            gh release create $tag $env:ZIP "$($env:ZIP).sha256" --repo $repo --title "StormVR (fork) $tag" --notes-file .github/RELEASE_NOTES.md --prerelease --verify-tag
+          }
+          if ($LASTEXITCODE -ne 0) { throw "gh release falhou" }
