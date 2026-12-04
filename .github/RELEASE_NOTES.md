@@ -20,7 +20,7 @@ Pacote do **PC** (driver SteamVR, app de configuração, bandeja, watcher e Stor
 3. Rode **uma vez** `SteamVR\drivers\stormvr\watcher\watcher_autostart_ligar.bat` para a bandeja iniciar com o Windows.
 4. Se existir a pasta antiga `drivers\keyboardtouch`, apague-a.
 
-Requisitos: SteamVR; **Python 3** (python.org, marcando "py launcher") para a bandeja e o painel WEB. O `StormVR_Gamepad` é opcional e
+Requisitos: SteamVR; **Microsoft Visual C++ Redistributable 2015-2022 (x64)** (o driver original também usa; quase todo PC com SteamVR já tem); **Python 3** (python.org, marcando "py launcher") para a bandeja e o painel WEB. O `StormVR_Gamepad` é opcional e
 precisa do ViGEmBus. Detalhes no `LEIA-ME.txt`.
 
 ## Ordem de uso
