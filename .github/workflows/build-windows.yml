@@ -1,0 +1,62 @@
+name: Build e testes (Windows)
+
+# Compila o driver StormVR com o MSVC oficial, roda os testes num Windows de verdade e publica o pacote pronto.
+# Pacote: aba Actions > execucao mais recente > Artifacts > StormVR-driver-windows (pasta stormvr, pronta para copiar em SteamVR\drivers).
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'Source/pc_driver/**', '.github/workflows/build-windows.yml' ]
+  pull_request:
+    paths: [ 'Source/pc_driver/**' ]
+  workflow_dispatch:
+
+jobs:
+  build-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+
+      - name: Baixar o SDK do OpenVR 2.15.6
+        shell: bash
+        run: git clone --depth 1 --branch v2.15.6 https://github.com/ValveSoftware/openvr.git "$RUNNER_TEMP/openvr"
+
+      - name: Compilar (Release x64, com os testes)
+        shell: pwsh
+        run: |
+          $sdk = "$env:RUNNER_TEMP/openvr" -replace '\\','/'
+          cmake -S Source/pc_driver -B build -A x64 "-DOPENVR_SDK=$sdk" -DSTORMVR_BUILD_TESTS=ON
+          cmake --build build --config Release
+
+      - name: Montar o pacote (mesma estrutura do install.bat)
+        shell: pwsh
+        run: |
+          $pc = "Source/pc_driver"; $d = "dist/stormvr"
+          New-Item -ItemType Directory -Force $d | Out-Null
+          Copy-Item "$pc/package/stormvr/*" $d -Recurse
+          foreach ($p in 'web','painel_python','watcher') { Copy-Item "$pc/$p" "$d/$p" -Recurse }
+          Get-ChildItem "$d/bin/win64"
+          foreach ($f in 'driver_stormvr.dll','stormvr_config.exe') { if (-not (Test-Path "$d/bin/win64/$f")) { throw "$f nao foi gerado" } }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StormVR-driver-windows
+          path: dist
+
+      - name: Teste do watcher (Windows real)
+        shell: pwsh
+        run: python Source/pc_driver/tests/test_watcher.py
+
+      - name: Teste do driver com SteamVR de mentira (cenarios 1 a 4)
+        shell: pwsh
+        run: |
+          $dll = (Resolve-Path "Source/pc_driver/package/stormvr/bin/win64/driver_stormvr.dll").Path
+          $exe = (Resolve-Path "build/Release/driver_gate_test.exe").Path
+          $fail = 0
+          foreach ($s in 1,2,3,4) {
+            Write-Host "=== cenario $s ==="
+            & $exe $s $dll
+            if ($LASTEXITCODE -ne 0) { $fail++ }
+          }
+          if ($fail -ne 0) { throw "$fail cenario(s) falharam" }
