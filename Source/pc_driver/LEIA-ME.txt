@@ -102,6 +102,10 @@ VR SO COM O CELULAR CONECTADO (NOVO - hmd_need_phone + watcher)
   a transmitir; com o SteamVR aberto ele solta a porta para o driver. Se voce fechar o SteamVR com o celular ainda transmitindo,
   ele nao reabre sozinho (so rearma apos ~5 s de silencio do celular). install.bat copia o watcher; rode uma vez
   watcher\watcher_autostart_ligar.bat para iniciar com o Windows (watcher_autostart_desligar.bat remove). Log: %LOCALAPPDATA%\StormVR\watcher.log
+  SESSAO OCIOSA (SteamVR aberto sem o celular): o driver nao cria headset, nao abre paineis, FECHA as portas UDP, nao liga o timer de
+  1 ms do Windows e nao roda o loop dos controles - consumo praticamente zero. Isso tambem evita atrapalhar OUTRO USUARIO do PC:
+  as portas UDP sao da maquina inteira, entao uma sessao "sem VR" nao segura mais as portas que o StormVR de outra conta precisa.
+  Se o SteamVR ja estiver aberto SEM headset e voce quiser VR: feche o SteamVR e reinicie o rastreamento no app (o watcher reabre).
   Obs.: a janelinha de status do proprio SteamVR (vrmonitor) ainda pode aparecer quando um jogo o abre: ela nao e do StormVR.
 
 ESCOLHA DO MONITOR DO HEADSET (aba Headset) - agora so 2 passos
