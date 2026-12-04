@@ -179,6 +179,35 @@ static void ApplyExternalIni() {
 }
 
 
+// ---- Status para a bandeja (tray): %LOCALAPPDATA%\StormVR\status.ini  ->  pid / mode (idle|vr|nohmd) / phone (0 nunca recebeu, 1 transmitindo, 2 sem pacotes).
+// Sao 3 linhas, reescritas SO quando algo muda (troca atomica por MoveFileEx) e apagadas no Cleanup.
+static std::mutex g_statusMx;
+static std::string g_statusLast;
+static std::string StatusPath() {
+    char base[MAX_PATH] = {};
+    const DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", base, MAX_PATH);
+    return (n ? std::string(base) : std::string(".")) + "\\StormVR\\status.ini";
+}
+static void WriteStatusFile(const char* mode, unsigned phone) {
+    char body[96];
+    snprintf(body, sizeof(body), "pid=%lu\nmode=%s\nphone=%u\n", (unsigned long)GetCurrentProcessId(), mode, phone);
+    std::lock_guard<std::mutex> lk(g_statusMx);
+    if (g_statusLast == body) return;
+    g_statusLast = body;
+    const std::string path = StatusPath();
+    CreateDirectoryA(path.substr(0, path.find_last_of('\\')).c_str(), nullptr);
+    const std::string tmp = path + ".tmp";
+    FILE* f = nullptr; fopen_s(&f, tmp.c_str(), "wb");
+    if (!f) return;
+    fputs(body, f); fclose(f);
+    MoveFileExA(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
+}
+static void ClearStatusFile() {
+    std::lock_guard<std::mutex> lk(g_statusMx);
+    g_statusLast.clear();
+    DeleteFileA(StatusPath().c_str());
+}
+
 // ---- Estado atual para o app WEB: o web escreve %LOCALAPPDATA%\StormVR\keys.ini (lista "f:chave"/"i:chave"/"b:chave") e o driver publica o valor
 // ATUAL de cada uma em state.ini (so quando algo muda). Assim o que for mexido no menu do SteamVR aparece no site em ~0,3 s.
 static void WriteStateIni() {
@@ -1289,6 +1318,7 @@ public:
         }
         if (!noPhoneSession && GetB(kConfigOverlay, true)) LaunchConfigApp();
         if (!noPhoneSession && GetB(kWebAutostart, true)) LaunchWebApp();       // painel WEB no celular: sobe e desce junto com o SteamVR
+        WriteStatusFile(noPhoneSession ? "idle" : (hmd_ ? "vr" : "nohmd"), 0);          // para a bandeja (tray)
         return VRInitError_None;
     }
 
@@ -1305,6 +1335,7 @@ public:
         if (g_madePrimary) { RestoreDisplayLayout(); g_madePrimary = false; }   // devolve o monitor principal original
         pad_[HAND_RIGHT].reset();
         pad_[HAND_LEFT].reset();
+        ClearStatusFile();
         CloseLive();
         if (timerRaised_) { timeEndPeriod(1); timerRaised_ = false; }
         VR_CLEANUP_SERVER_DRIVER_CONTEXT();
@@ -1919,6 +1950,7 @@ void Provider::Loop() {
                 const double rx = 1 - 2 * (out.y * out.y + out.z * out.z), ry = 2 * (out.x * out.y + out.w * out.z);
                 const double uy = 1 - 2 * (out.x * out.x + out.z * out.z);
                 L.headLink = !hd.have ? 0u : (live ? 1u : 2u);
+                WriteStatusFile("vr", L.headLink);
                 L.headRate = hi.rate;
                 L.headYpr[0] = (float)(std::atan2(-fx, -fz) / kDeg2Rad);
                 L.headYpr[1] = (float)(std::asin(std::max(-1.0, std::min(1.0, fy))) / kDeg2Rad);

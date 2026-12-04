@@ -22,6 +22,7 @@ import os
 import socket
 import subprocess
 import sys
+import threading
 import time
 
 MAGIC = b"STH1"          # KBT_HEAD_MAGIC 0x31485453 em little endian
@@ -171,7 +172,7 @@ def open_udp(port, timeout):
     return s
 
 
-def main():
+def parse_args(argv=None):
     ap = argparse.ArgumentParser(description="Abre o SteamVR quando o celular StormVR comeca a transmitir.")
     ap.add_argument("--port", type=int, default=5556, help="porta UDP da pose (head_port do driver)")
     ap.add_argument("--min-packets", type=int, default=5, help="pacotes validos necessarios para considerar o celular conectado")
@@ -181,82 +182,132 @@ def main():
     ap.add_argument("--poll", type=float, default=2.0, help="de quantos em quantos segundos checa se o SteamVR esta aberto (menor = mais CPU)")
     ap.add_argument("--launch-cmd", default="", help="(testes) comando no lugar de abrir o SteamVR pelo Steam")
     ap.add_argument("--verbose", action="store_true")
-    args = ap.parse_args()
-    log = Log(args.verbose)
+    return ap.parse_args(argv)
 
+
+class Watcher:
+    """Motor do watcher. Pode rodar na thread principal (linha de comando) ou numa thread (bandeja)."""
+
+    def __init__(self, args, log, on_launch=None):
+        self.args, self.log, self.on_launch = args, log, on_launch
+        self.probe = ProcessProbe(args.proc, max(0.2, args.poll))
+        self.stop_evt = threading.Event()
+        self.paused = False          # bandeja: "abrir o SteamVR sozinho" desligado -> nao escuta e nao abre nada
+        self.steamvr_up = False      # visto no ultimo ciclo
+        self.armed = True            # False = acabou de fechar o SteamVR: espera o celular ficar quieto antes de reabrir
+        self.phone_at = 0.0          # instante (monotonic) do ultimo pacote valido; so atualiza enquanto o watcher escuta
+        self._thread = None
+
+    # --- usado pela bandeja
+    def phone_recent(self, within=3.0):
+        return self.phone_at > 0 and time.monotonic() - self.phone_at < within
+
+    def launch_now(self):
+        ok = launch_steamvr(self.args, self.log)
+        if ok:
+            self.log("SteamVR aberto manualmente (bandeja)")
+        return ok
+
+    def start(self):
+        self._thread = threading.Thread(target=self.run, name="stormvr-watcher", daemon=True)
+        self._thread.start()
+
+    def stop(self, timeout=4.0):
+        self.stop_evt.set()
+        if self._thread is not None:
+            self._thread.join(timeout)
+
+    # --- loop principal
+    def run(self):
+        args, log, probe = self.args, self.log, self.probe
+        sock = None
+        recent = []                  # instantes dos ultimos pacotes validos (so enquanto armado; poda a cada pacote)
+        last_packet = 0.0
+        poll = max(0.2, args.poll)
+        recv_timeout = min(1.0, poll)     # acorda no maximo ~1x/s quando nao chega nada
+        try:
+            while not self.stop_evt.is_set():
+                up = probe.up()
+                if up:
+                    # SteamVR aberto: a porta e do driver. Solta e dorme (nenhum socket aberto, ~0% de CPU).
+                    if sock is not None:
+                        sock.close(); sock = None
+                    if not self.steamvr_up:
+                        log("SteamVR aberto: watcher solta a porta %d" % args.port)
+                    self.steamvr_up = True
+                    recent.clear()
+                    self.stop_evt.wait(poll)
+                    continue
+                if self.steamvr_up:
+                    self.steamvr_up = False
+                    self.armed = False                # fechou: so rearma com o celular quieto
+                    log("SteamVR fechado: aguardando o celular ficar quieto por %.0fs para rearmar" % args.quiet_rearm)
+                    last_packet = time.monotonic()
+
+                if self.paused:                       # nao escuta nem segura a porta enquanto pausado
+                    if sock is not None:
+                        sock.close(); sock = None
+                    recent.clear()
+                    self.stop_evt.wait(poll)
+                    continue
+
+                if sock is None:
+                    try:
+                        sock = open_udp(args.port, recv_timeout)
+                    except OSError as e:
+                        log("Nao consegui abrir a porta %d (%s); tentando de novo" % (args.port, e))
+                        self.stop_evt.wait(3.0)
+                        continue
+                try:
+                    data, addr = sock.recvfrom(256)
+                except socket.timeout:
+                    data = None
+                except OSError:
+                    sock.close(); sock = None
+                    continue
+
+                now = time.monotonic()
+                if data is not None:
+                    if len(data) != PACKET_SIZE or data[:4] != MAGIC:
+                        continue                      # lixo de outro programa na porta
+                    last_packet = self.phone_at = now
+                    if not self.armed:
+                        continue                      # caminho barato: celular ainda transmitindo apos fechar o SteamVR
+                    recent = [t for t in recent if now - t <= args.window]
+                    recent.append(now)
+                    if len(recent) >= args.min_packets:
+                        log("Celular transmitindo (%s): abrindo o SteamVR" % addr[0])
+                        sock.close(); sock = None     # solta a porta ANTES: o driver precisa dela assim que carregar
+                        recent.clear()
+                        if launch_steamvr(args, log):
+                            if self.on_launch:
+                                try: self.on_launch(addr[0])
+                                except Exception: pass
+                            # da tempo do vrserver aparecer (ate 90 s); se nao aparecer, volta a ouvir
+                            t0 = time.monotonic()
+                            while time.monotonic() - t0 < 90 and not probe.up(force=True) and not self.stop_evt.is_set():
+                                self.stop_evt.wait(1.0)
+                elif not self.armed and now - last_packet >= args.quiet_rearm:
+                    self.armed = True
+                    log("Celular quieto: watcher armado de novo")
+        finally:
+            if sock is not None:
+                sock.close()
+
+
+def main():
+    args = parse_args()
+    log = Log(args.verbose)
     lock = single_instance()
     if lock is None:
         log("Ja existe um watcher rodando; saindo")
         return 0
     log("Watcher iniciado (porta UDP %d)" % args.port)
-
-    probe = ProcessProbe(args.proc, max(0.2, args.poll))
-    sock = None
-    armed = True                 # False = acabou de fechar o SteamVR: espera o celular ficar quieto antes de reabrir
-    steamvr_was_up = False
-    recent = []                  # instantes dos ultimos pacotes validos (so enquanto armado; poda a cada pacote)
-    last_packet = 0.0
-    recv_timeout = min(1.0, max(0.2, args.poll))     # acorda no maximo ~1x/s quando nao chega nada
-
     try:
-        while True:
-            if probe.up():
-                # SteamVR aberto: a porta e do driver. Solta e dorme (nenhum socket aberto, ~0% de CPU).
-                if sock is not None:
-                    sock.close(); sock = None
-                if not steamvr_was_up:
-                    log("SteamVR aberto: watcher solta a porta %d" % args.port)
-                steamvr_was_up = True
-                recent.clear()
-                time.sleep(max(0.2, args.poll))
-                continue
-            if steamvr_was_up:
-                steamvr_was_up = False
-                armed = False                     # fechou: so rearma com o celular quieto
-                log("SteamVR fechado: aguardando o celular ficar quieto por %.0fs para rearmar" % args.quiet_rearm)
-                last_packet = time.monotonic()
-
-            if sock is None:
-                try:
-                    sock = open_udp(args.port, recv_timeout)
-                except OSError as e:
-                    log("Nao consegui abrir a porta %d (%s); tentando de novo" % (args.port, e))
-                    time.sleep(3.0)
-                    continue
-            try:
-                data, addr = sock.recvfrom(256)
-            except socket.timeout:
-                data = None
-            except OSError:
-                sock.close(); sock = None
-                continue
-
-            now = time.monotonic()
-            if data is not None:
-                if len(data) != PACKET_SIZE or data[:4] != MAGIC:
-                    continue                      # lixo de outro programa na porta
-                last_packet = now
-                if not armed:
-                    continue                      # caminho barato: celular ainda transmitindo apos fechar o SteamVR
-                recent = [t for t in recent if now - t <= args.window]
-                recent.append(now)
-                if len(recent) >= args.min_packets:
-                    log("Celular transmitindo (%s): abrindo o SteamVR" % addr[0])
-                    sock.close(); sock = None     # solta a porta ANTES: o driver precisa dela assim que carregar
-                    recent.clear()
-                    if launch_steamvr(args, log):
-                        # da tempo do vrserver aparecer (ate 90 s); se nao aparecer, volta a ouvir
-                        t0 = time.monotonic()
-                        while time.monotonic() - t0 < 90 and not probe.up(force=True):
-                            time.sleep(1.0)
-            elif not armed and now - last_packet >= args.quiet_rearm:
-                armed = True
-                log("Celular quieto: watcher armado de novo")
+        Watcher(args, log).run()
     except KeyboardInterrupt:
         pass
     finally:
-        if sock is not None:
-            sock.close()
         lock.close()
     return 0
 

@@ -54,6 +54,16 @@ jobs:
           Write-Host "::notice title=Resultado do teste do watcher (Windows)::$esc"
           if ($code -ne 0) { throw "teste do watcher falhou" }
 
+      - name: Teste da bandeja (Windows real)
+        shell: pwsh
+        run: |
+          $out = python Source/pc_driver/tests/test_tray.py 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          Write-Host $out
+          $esc = $out -replace '%','%25' -replace "`r",'' -replace "`n",'%0A'
+          Write-Host "::notice title=Resultado do teste da bandeja (Windows)::$esc"
+          if ($code -ne 0) { throw "teste da bandeja falhou" }
+
       - name: Teste do driver com SteamVR de mentira (cenarios 1 a 4)
         shell: pwsh
         run: |

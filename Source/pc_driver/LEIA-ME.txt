@@ -102,6 +102,12 @@ VR SO COM O CELULAR CONECTADO (NOVO - hmd_need_phone + watcher)
   a transmitir; com o SteamVR aberto ele solta a porta para o driver. Se voce fechar o SteamVR com o celular ainda transmitindo,
   ele nao reabre sozinho (so rearma apos ~5 s de silencio do celular). install.bat copia o watcher; rode uma vez
   watcher\watcher_autostart_ligar.bat para iniciar com o Windows (watcher_autostart_desligar.bat remove). Log: %LOCALAPPDATA%\StormVR\watcher.log
+  BANDEJA (watcher\\stormvr_tray.py - iniciado por watcher\\iniciar_watcher.bat e pelo autostart): icone ao lado do relogio com o
+  mesmo watcher dentro. Cores: verde = VR ativo | laranja = SteamVR aberto sem headset | azul = "abrir sozinho" desligado |
+  cinza = SteamVR fechado. Clique no icone para o menu: estado do SteamVR e do celular, Abrir/Fechar SteamVR, ligar/desligar "abrir o
+  SteamVR sozinho", "So criar o headset com o celular conectado" (hmd_need_phone; so muda com o SteamVR fechado e vale na proxima
+  abertura), painel WEB, Iniciar com o Windows, pasta de logs e Sair. O estado do celular com o SteamVR aberto vem de
+  %LOCALAPPDATA%\\StormVR\\status.ini, que o driver escreve so quando algo muda (e apaga ao fechar).
   SESSAO OCIOSA (SteamVR aberto sem o celular): o driver nao cria headset, nao abre paineis, FECHA as portas UDP, nao liga o timer de
   1 ms do Windows e nao roda o loop dos controles - consumo praticamente zero. Isso tambem evita atrapalhar OUTRO USUARIO do PC:
   as portas UDP sao da maquina inteira, entao uma sessao "sem VR" nao segura mais as portas que o StormVR de outra conta precisa.
