@@ -1468,10 +1468,14 @@ void Provider::LaunchWebApp() {
             SetInformationJobObject(g_webJob, JobObjectExtendedLimitInformation, &li, sizeof(li));
         }
     }
-    // Sem janela de console. pyw/pythonw nao abrem console; py/python entram como alternativa (CREATE_NO_WINDOW).
-    const char* launchers[] = { "pyw.exe -3", "pythonw.exe", "py.exe -3", "python.exe" };
-    for (const char* L : launchers) {
-        std::string cmd = std::string(L) + " \"" + script + "\" --driver";
+    // Sem janela de console. Primeiro o Python EMBUTIDO do instalador (drivers\\stormvr\\python: o usuario nao precisa instalar nada);
+    // depois pyw/pythonw (nao abrem console) e py/python como alternativa (CREATE_NO_WINDOW).
+    std::vector<std::string> launchers;
+    for (const std::string& rel : { bin + "\\..\\..\\python\\pythonw.exe", bin + "\\python\\pythonw.exe" })
+        if (GetFileAttributesA(rel.c_str()) != INVALID_FILE_ATTRIBUTES) { launchers.push_back("\"" + rel + "\""); break; }
+    for (const char* alt : { "pyw.exe -3", "pythonw.exe", "py.exe -3", "python.exe" }) launchers.push_back(alt);
+    for (const std::string& L : launchers) {
+        std::string cmd = L + " \"" + script + "\" --driver";
         STARTUPINFOA si = {}; si.cb = sizeof(si);
         PROCESS_INFORMATION pi = {};
         if (CreateProcessA(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW | CREATE_BREAKAWAY_FROM_JOB,
@@ -1480,11 +1484,11 @@ void Provider::LaunchWebApp() {
                            nullptr, workdir.c_str(), &si, &pi)) {
             if (g_webJob) AssignProcessToJobObject(g_webJob, pi.hProcess);
             CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
-            DLog("[stormvr] painel WEB iniciado (%s) - abra http://<IP-do-PC>:8787 no celular", L);
+            DLog("[stormvr] painel WEB iniciado (%s) - abra http://<IP-do-PC>:8787 no celular", L.c_str());
             return;
         }
     }
-    DLog("[stormvr] nao consegui iniciar o painel WEB: instale o Python 3 (python.org) com o launcher \"py\" (erro %lu)", GetLastError());
+    DLog("[stormvr] nao consegui iniciar o painel WEB: reinstale o StormVR (instalador) ou instale o Python 3 com o launcher \"py\" (erro %lu)", GetLastError());
 }
 
 void Provider::StopWebApp() {

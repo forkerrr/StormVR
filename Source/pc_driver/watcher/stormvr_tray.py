@@ -134,22 +134,46 @@ def _run_hidden(cmd, timeout=20):
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, creationflags=flags)
 
 
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+RUN_VALUE = "StormVR"
+
+
+def autostart_command():
+    """Comando que o Windows executa no logon: pythonw (sem janela) + este script (a bandeja)."""
+    exe = sys.executable or "pythonw.exe"
+    pyw = os.path.join(os.path.dirname(exe), "pythonw.exe")
+    if os.path.basename(exe).lower() == "python.exe" and os.path.exists(pyw):
+        exe = pyw
+    return '"%s" "%s"' % (exe, os.path.abspath(__file__))
+
+
 def autostart_enabled():
     try:
-        return _run_hidden(["schtasks", "/query", "/tn", TASK_NAME]).returncode == 0
-    except (OSError, subprocess.SubprocessError):
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
+            winreg.QueryValueEx(k, RUN_VALUE)
+            return True
+    except Exception:
         return False
 
 
 def autostart_set(on):
     try:
-        if on:
-            bat = os.path.join(HERE, "iniciar_watcher.bat")
-            r = _run_hidden(["schtasks", "/create", "/tn", TASK_NAME, "/sc", "onlogon", "/rl", "limited", "/f", "/tr", '"%s"' % bat])
-        else:
-            r = _run_hidden(["schtasks", "/delete", "/tn", TASK_NAME, "/f"])
-        return r.returncode == 0
-    except (OSError, subprocess.SubprocessError):
+        import winreg
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
+            if on:
+                winreg.SetValueEx(k, RUN_VALUE, 0, winreg.REG_SZ, autostart_command())
+            else:
+                try:
+                    winreg.DeleteValue(k, RUN_VALUE)
+                except FileNotFoundError:
+                    pass
+        try:                                   # versoes antigas usavam uma tarefa agendada: remove para nao iniciar em dobro
+            _run_hidden(["schtasks", "/delete", "/tn", TASK_NAME, "/f"])
+        except (OSError, subprocess.SubprocessError):
+            pass
+        return True
+    except Exception:
         return False
 
 

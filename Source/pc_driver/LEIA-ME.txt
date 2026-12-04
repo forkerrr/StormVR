@@ -14,9 +14,12 @@ COMPILAR (Visual Studio 2019/2022 + CMake, x64)
 Gera tudo dentro de  package\stormvr\bin\win64\ :
   driver_stormvr.dll, stormvr_config.exe, openvr_api.dll, icon.png
 
-INSTALAR (feche o SteamVR antes)
-  install.bat   ou copie a pasta package\stormvr para
-  ...\SteamVR\drivers\stormvr
+INSTALAR - recomendado: StormVR-Setup-<versao>.exe (aba Releases do GitHub)
+  Duplo clique. Ele acha o SteamVR sozinho (inclusive em outra biblioteca do Steam), fecha o SteamVR, APAGA o driver antigo
+  drivers\keyboardtouch, instala o driver + bandeja + painel WEB + StormVR Gamepad, traz o proprio Python (nao precisa instalar nada),
+  cria atalhos no Menu Iniciar, liga o inicio com o Windows (opcional) e aparece em "Aplicativos e recursos" para desinstalar
+  (a desinstalacao apaga tudo). Para instalar sem janelas:  StormVR-Setup.exe /VERYSILENT /STEAMVR="D:\Steam\steamapps\common\SteamVR"
+  Instalacao manual (desenvolvimento): install.bat   ou copie a pasta package\stormvr para ...\SteamVR\drivers\stormvr
 Se o driver esp32vr_touch (ou outro que crie Oculus Touch) estiver ativo, remova-o durante o teste.
 
 FIREWALL (uma vez, prompt de comando como administrador)
@@ -98,15 +101,14 @@ VR SO COM O CELULAR CONECTADO (NOVO - hmd_need_phone + watcher)
   Desligar: desmarque "So criar o headset com o celular conectado" na aba Headset (ou hmd_need_phone=false em
   steamvr.vrsettings, secao driver_stormvr) e reinicie o SteamVR. false = comportamento antigo (sempre cria).
   ORDEM NOVA: 1) inicie o rastreamento no app do celular  2) o SteamVR abre (veja o watcher abaixo, ou abra na mao).
-  WATCHER (watcher\stormvr_watcher.py, so Python 3): fica ouvindo a porta 5556 e abre o SteamVR sozinho quando o celular comeca
+  WATCHER (watcher\stormvr_watcher.py): fica ouvindo a porta 5556 e abre o SteamVR sozinho quando o celular comeca
   a transmitir; com o SteamVR aberto ele solta a porta para o driver. Se voce fechar o SteamVR com o celular ainda transmitindo,
-  ele nao reabre sozinho (so rearma apos ~5 s de silencio do celular). install.bat copia o watcher; rode uma vez
-  watcher\watcher_autostart_ligar.bat para iniciar com o Windows (watcher_autostart_desligar.bat remove). Log: %LOCALAPPDATA%\StormVR\watcher.log
-  BANDEJA (watcher\\stormvr_tray.py - iniciado por watcher\\iniciar_watcher.bat e pelo autostart): icone ao lado do relogio com o
+  ele nao reabre sozinho (so rearma apos ~5 s de silencio do celular). Roda dentro da bandeja. Log: %LOCALAPPDATA%\StormVR\watcher.log
+  BANDEJA (watcher\\stormvr_tray.py - atalho "StormVR (bandeja)" do Menu Iniciar e inicio com o Windows): icone ao lado do relogio com o
   mesmo watcher dentro. Cores: verde = VR ativo | laranja = SteamVR aberto sem headset | azul = "abrir sozinho" desligado |
   cinza = SteamVR fechado. Clique no icone para o menu: estado do SteamVR e do celular, Abrir/Fechar SteamVR, ligar/desligar "abrir o
   SteamVR sozinho", "So criar o headset com o celular conectado" (hmd_need_phone; so muda com o SteamVR fechado e vale na proxima
-  abertura), painel WEB, Iniciar com o Windows, pasta de logs e Sair. O estado do celular com o SteamVR aberto vem de
+  abertura), painel WEB, Iniciar com o Windows (chave Run do usuario), pasta de logs e Sair. O estado do celular com o SteamVR aberto vem de
   %LOCALAPPDATA%\\StormVR\\status.ini, que o driver escreve so quando algo muda (e apaga ao fechar).
   SESSAO OCIOSA (SteamVR aberto sem o celular): o driver nao cria headset, nao abre paineis, FECHA as portas UDP, nao liga o timer de
   1 ms do Windows e nao roda o loop dos controles - consumo praticamente zero. Isso tambem evita atrapalhar OUTRO USUARIO do PC:

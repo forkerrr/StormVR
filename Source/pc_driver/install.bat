@@ -10,12 +10,12 @@ xcopy /E /I /Y "%~dp0package\stormvr" "%STEAMVR%\drivers\stormvr"
 REM painel WEB e painel Python: o driver abre o painel WEB sozinho quando o SteamVR inicia (precisa do Python 3 instalado)
 xcopy /E /I /Y "%~dp0web" "%STEAMVR%\drivers\stormvr\web" >nul
 xcopy /E /I /Y "%~dp0painel_python" "%STEAMVR%\drivers\stormvr\painel_python" >nul
-REM watcher: abre o SteamVR so quando o celular transmite (veja watcher\iniciar_watcher.bat e LEIA-ME.txt)
+REM watcher + bandeja (veja LEIA-ME.txt)
 xcopy /E /I /Y "%~dp0watcher" "%STEAMVR%\drivers\stormvr\watcher" >nul
 echo.
 echo Instalado em "%STEAMVR%\drivers\stormvr"
 echo Se existir a pasta antiga drivers\keyboardtouch, APAGUE-A (senao aparecem controles duplicados).
-echo Para o VR so abrir quando o celular conectar: rode "%STEAMVR%\drivers\stormvr\watcher\watcher_autostart_ligar.bat" uma vez.
+echo Para a bandeja do StormVR use o instalador (StormVR-Setup.exe), que traz o Python e cria os atalhos.
 goto :eof
 :nosteam
 echo Pasta do SteamVR nao encontrada:

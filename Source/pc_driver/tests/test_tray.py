@@ -86,6 +86,16 @@ if T.IS_WIN:
     def gdi_user_objects():
         h = k32.GetCurrentProcess(); return u32.GetGuiResources(h, 0), u32.GetGuiResources(h, 1)   # GDI, USER
 
+    # inicio com o Windows de verdade (chave Run do usuario), com um nome de teste para nao mexer no real
+    T.RUN_VALUE = "StormVR-teste-ci"
+    check("inicio com o Windows comeca desligado", not T.autostart_enabled())
+    check("liga: grava a chave Run do usuario", T.autostart_set(True) and T.autostart_enabled())
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, T.RUN_KEY) as _k: _cmd = winreg.QueryValueEx(_k, T.RUN_VALUE)[0]
+    check("comando gravado usa pythonw (sem janela) e o script da bandeja", "pythonw.exe" in _cmd.lower() and "stormvr_tray.py" in _cmd)
+    check("desliga: remove a chave", T.autostart_set(False) and not T.autostart_enabled())
+    check("desligar de novo (ja desligado) nao da erro", T.autostart_set(False) is True)
+
     calls = []
     status_path = os.path.join(tmp, "status_b.ini")
     hooks = {"settings_path": lambda: vs, "status_path": lambda: status_path, "autostart_get": lambda: False,
