@@ -87,7 +87,7 @@ jobs:
       - name: Montar o pacote do instalador (com Python embutido)
         shell: pwsh
         env:
-          PY_EMBED_SHA256: ''          # fixar depois da 1a execucao: o hash do Python embutido aparece no resumo
+          PY_EMBED_SHA256: '8d3f33be9eb810f23c102f08475af2854e50484b8e4e06275e937be61ce3d2fb'   # python-3.12.8-embed-amd64.zip (hash visto no 1o download, por HTTPS, do python.org)
         run: |
           $pc = "Source/pc_driver"; $pack = "pack"
           New-Item -ItemType Directory -Force $pack | Out-Null

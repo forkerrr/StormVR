@@ -23,8 +23,11 @@ DisableDirPage=yes
 DisableProgramGroupPage=yes
 DefaultGroupName=StormVR
 PrivilegesRequired=admin
-ArchitecturesAllowed=x64
-ArchitecturesInstallIn64BitMode=x64
+; Admin e preciso para escrever em Program Files\Steam. A chave "iniciar com o Windows" vai para o usuario que instala; se for outro admin
+; (UAC com outra conta), o botao "Iniciar com o Windows" do menu da bandeja escreve na conta certa.
+UsedUserAreasWarning=no
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
 OutputBaseFilename=StormVR-Setup-{#AppVersion}
 SetupIconFile={#PackDir}\stormvr.ico
 UninstallDisplayIcon={app}\stormvr.ico
