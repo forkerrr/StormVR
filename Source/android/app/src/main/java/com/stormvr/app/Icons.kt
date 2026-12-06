@@ -10,7 +10,33 @@ import android.graphics.drawable.Drawable
 
 enum class Icon {
     HEADSET, SABER, GAMEPAD, CAST, MONITOR, APPS, SETTINGS, HEART, WIFI, LOCK, COMPASS, PIN, SLIDERS, PEN, TARGET, BUTTONS,
-    GLOBE, HEADPHONES, PERSON, CAMERA, MUSIC, CHECK, WARN, CLOSE, MENU, HOME, CHEVRON, BACK
+    GLOBE, HEADPHONES, PERSON, CAMERA, MUSIC, CHECK, WARN, CLOSE, MENU, HOME, CHEVRON, BACK;
+
+    companion object {
+        private val MAP: Map<String, Icon> = mapOf(
+            "🥽" to Icon.HEADSET, "⚔" to Icon.SABER, "🕹" to Icon.GAMEPAD, "🎮" to Icon.GAMEPAD, "📺" to Icon.CAST, "🖥" to Icon.MONITOR,
+            "📱" to Icon.APPS, "⚙" to Icon.SETTINGS, "💜" to Icon.HEART, "📡" to Icon.WIFI, "📶" to Icon.WIFI, "🔐" to Icon.LOCK,
+            "🧭" to Icon.COMPASS, "🔭" to Icon.COMPASS, "📍" to Icon.PIN, "🎚" to Icon.SLIDERS, "📐" to Icon.SLIDERS, "✒" to Icon.PEN,
+            "✏" to Icon.PEN, "🎯" to Icon.TARGET, "🔘" to Icon.BUTTONS, "🌐" to Icon.GLOBE, "🎧" to Icon.HEADPHONES, "🧍" to Icon.PERSON,
+            "✋" to Icon.PERSON, "📸" to Icon.CAMERA, "🎵" to Icon.MUSIC, "♪" to Icon.MUSIC, "✓" to Icon.CHECK, "✔" to Icon.CHECK,
+            "✅" to Icon.CHECK, "⚠" to Icon.WARN, "✕" to Icon.CLOSE, "✖" to Icon.CLOSE, "☰" to Icon.MENU, "⌂" to Icon.HOME
+        )
+        private val LEADING = Regex("^[\\p{So}\\p{Sk}\\uFE0F\\u200D\\s]+")
+
+        /** Ícone equivalente ao emoji que abre o texto (ou ao próprio emoji passado), ou null. */
+        fun forEmoji(s: String): Icon? {
+            val t = s.trim().replace("\uFE0F", "")
+            MAP[t]?.let { return it }
+            val lead = LEADING.find(s)?.value?.replace("\uFE0F", "")?.trim() ?: return null
+            return MAP[lead] ?: MAP[lead.take(2)] ?: MAP[lead.take(1)]
+        }
+
+        /** Tira os emojis do começo do texto (se sobrar algo): "📡 Conexão" vira "Conexão". */
+        fun strip(s: String): String {
+            val r = LEADING.replaceFirst(s, "")
+            return if (r.isBlank()) s else r
+        }
+    }
 }
 
 /**
@@ -168,30 +194,4 @@ class IconDrawable(private val icon: Icon, color: Int, private val stroke: Float
     override fun setColorFilter(colorFilter: ColorFilter?) { line.colorFilter = colorFilter; fill.colorFilter = colorFilter }
     @Suppress("OVERRIDE_DEPRECATION")
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
-
-    companion object {
-        private val MAP: Map<String, Icon> = mapOf(
-            "🥽" to Icon.HEADSET, "⚔" to Icon.SABER, "🕹" to Icon.GAMEPAD, "🎮" to Icon.GAMEPAD, "📺" to Icon.CAST, "🖥" to Icon.MONITOR,
-            "📱" to Icon.APPS, "⚙" to Icon.SETTINGS, "💜" to Icon.HEART, "📡" to Icon.WIFI, "📶" to Icon.WIFI, "🔐" to Icon.LOCK,
-            "🧭" to Icon.COMPASS, "🔭" to Icon.COMPASS, "📍" to Icon.PIN, "🎚" to Icon.SLIDERS, "📐" to Icon.SLIDERS, "✒" to Icon.PEN,
-            "✏" to Icon.PEN, "🎯" to Icon.TARGET, "🔘" to Icon.BUTTONS, "🌐" to Icon.GLOBE, "🎧" to Icon.HEADPHONES, "🧍" to Icon.PERSON,
-            "✋" to Icon.PERSON, "📸" to Icon.CAMERA, "🎵" to Icon.MUSIC, "♪" to Icon.MUSIC, "✓" to Icon.CHECK, "✔" to Icon.CHECK,
-            "✅" to Icon.CHECK, "⚠" to Icon.WARN, "✕" to Icon.CLOSE, "✖" to Icon.CLOSE, "☰" to Icon.MENU, "⌂" to Icon.HOME
-        )
-        private val LEADING = Regex("^[\\p{So}\\p{Sk}\\uFE0F\\u200D\\s]+")
-
-        /** Ícone equivalente ao emoji que abre o texto (ou ao próprio emoji passado), ou null. */
-        fun forEmoji(s: String): Icon? {
-            val t = s.trim().replace("\uFE0F", "")
-            MAP[t]?.let { return it }
-            val lead = LEADING.find(s)?.value?.replace("\uFE0F", "")?.trim() ?: return null
-            return MAP[lead] ?: MAP[lead.take(2)] ?: MAP[lead.take(1)]
-        }
-
-        /** Tira os emojis do começo do texto (se sobrar algo): "📡 Conexão" vira "Conexão". */
-        fun strip(s: String): String {
-            val r = LEADING.replaceFirst(s, "")
-            return if (r.isBlank()) s else r
-        }
-    }
 }

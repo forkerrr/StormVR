@@ -8,6 +8,7 @@ adb root >/dev/null 2>&1; adb wait-for-device; sleep 2
 adb install -r -g "$APK" 2>&1 | tee -a "$LOG"
 adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0; adb shell settings put global animator_duration_scale 0
 adb shell wm size 2>&1 | tee -a "$LOG"
+adb shell settings put secure immersive_mode_confirmations confirmed   # sem o aviso "Viewing full screen" nas telas imersivas
 adb shell pm grant $P android.permission.POST_NOTIFICATIONS 2>/dev/null
 adb shell pm grant $P android.permission.CAMERA 2>/dev/null
 shot() {   # shot <nome> <atividade> [extras do am start...]
