@@ -20,10 +20,20 @@ jobs:
         with: { gradle-version: '8.7' }
       - name: Instalar as partes do SDK que o projeto pede
         run: |
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platforms;android-34" "platforms;android-35" "build-tools;34.0.0" "ndk;27.0.12077973" >/dev/null
+          set +e
+          {
+            echo "ANDROID_HOME=$ANDROID_HOME"; which sdkmanager; java -version 2>&1 | head -1
+            yes | sdkmanager --licenses 2>&1 | tail -3
+            echo "--- instalando"
+            sdkmanager "platforms;android-34" "platforms;android-35" "build-tools;34.0.0" "ndk;27.0.12077973" 2>&1 | tail -25
+            echo "--- instalado"
+            sdkmanager --list_installed 2>&1 | grep -E "platforms;|build-tools;|ndk;" | head -20
+          } > sdk.log 2>&1
+          python3 .github/scripts/annotate.py "Instalacao do SDK" sdk.log 0 60
           # o local.properties do repositorio aponta para o SDK do autor (Z:\Android\Sdk): so aqui, so no servidor, aponta para o certo
           echo "sdk.dir=$ANDROID_HOME" > Source/android/local.properties
+          ls "$ANDROID_HOME/ndk" "$ANDROID_HOME/platforms" 2>&1 | tr '\n' ' '
+          test -d "$ANDROID_HOME/ndk/27.0.12077973" && test -d "$ANDROID_HOME/platforms/android-35" || { echo "SDK incompleto"; exit 1; }
       - name: Compilar o APK (debug)
         working-directory: Source/android
         run: |
