@@ -1,2 +1,10 @@
 __pycache__/
 *.pyc
+
+# Android: saidas de build e arquivos da maquina de cada um (nao versionar)
+Source/android/**/build/
+Source/android/.gradle/
+Source/android/.idea/
+Source/android/**/.cxx/
+Source/android/local.properties
+*.iml
