@@ -135,9 +135,16 @@ object SPenBridge {
             main.postDelayed({ if (connecting && !connected) { connecting = false; status = "S Pen: o SDK não respondeu (a caneta está FORA do celular?)"; main.postDelayed(retry, 3000) } }, 7000)
         } catch (t: Throwable) {
             connecting = false
-            lastError = describe(t)
-            status = "S Pen: indisponível — $lastError"
-            if (foreground && enabled) main.postDelayed(retry, 5000)
+            // SDK da Samsung ausente (aparelho sem S Pen): não adianta tentar de novo nem mostrar o nome da exceção
+            val sdkMissing = generateSequence(t) { it.cause }.any { it is ClassNotFoundException || it is NoClassDefFoundError }
+            if (sdkMissing) {
+                lastError = ""
+                status = "S Pen: indisponível neste aparelho"
+            } else {
+                lastError = describe(t)
+                status = "S Pen: indisponível — $lastError"
+                if (foreground && enabled) main.postDelayed(retry, 5000)
+            }
         }
     }
 

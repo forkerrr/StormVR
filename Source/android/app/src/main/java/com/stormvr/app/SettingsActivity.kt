@@ -18,15 +18,12 @@ class SettingsActivity : Activity() {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         val d = resources.displayMetrics.density
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding((16 * d).toInt(), (30 * d).toInt(), (16 * d).toInt(), (8 * d).toInt()); background = Ui.screenBg() }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding((16 * d).toInt(), (8 * d).toInt(), (16 * d).toInt(), (8 * d).toInt()); background = Ui.screenBg() }
 
         // cabeçalho: voltar + título
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
-        top.addView(TextView(this).apply {
-            text = "‹"; textSize = 26f; setTextColor(Color.WHITE); gravity = android.view.Gravity.CENTER
-            background = Ui.round(Ui.CARD2, 23, this@SettingsActivity, Ui.STROKE); isClickable = true; setOnClickListener { finish() }
-        }, LinearLayout.LayoutParams((46 * d).toInt(), (46 * d).toInt()))
-        top.addView(Ui.title(this, "⚙  Configurações", "Tudo do StormVR, separado por assunto"), LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = (12 * d).toInt() })
+        top.addView(Ui.iconButton(this, Icon.BACK, "Voltar", 44) { finish() }, LinearLayout.LayoutParams((44 * d).toInt(), (44 * d).toInt()))
+        top.addView(Ui.title(this, "Configurações", "Tudo do StormVR, por assunto"), LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = (12 * d).toInt() })
 
         val tab = intent.getIntExtra(EXTRA_TAB, 0)
         root.addView(Ui.tabs(this, listOf(

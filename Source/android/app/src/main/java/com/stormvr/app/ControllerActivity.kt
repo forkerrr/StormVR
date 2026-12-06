@@ -164,7 +164,7 @@ class ControllerActivity : Activity() {
 
     // ---------------------------------------------------------------- tela de configuracao
     private fun buildConfig(): View {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(30), dp(16), dp(8)); background = Ui.screenBg() }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)); background = Ui.screenBg() }
         val header = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }       // rola junto com o conteúdo (some ao rolar para baixo)
         header.addView(Ui.title(this, "🕹  Modo controle", "Este celular vira um controle e envia por Wi-Fi. Direita → porta 5555, esquerda → porta 5558."))
         val pConn = Ui.page(this); val pBtn = Ui.page(this); val pGp = Ui.page(this); val pAx = Ui.page(this); val p6 = Ui.page(this); val pSp = Ui.page(this)

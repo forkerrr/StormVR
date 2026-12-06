@@ -21,7 +21,6 @@ class GamepadMapActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Immersive.apply(this)
         GamepadMap.init(this)
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(this@GamepadMapActivity, 18), Ui.dp(this@GamepadMapActivity, 36), Ui.dp(this@GamepadMapActivity, 18), Ui.dp(this@GamepadMapActivity, 28)); setBackgroundColor(Ui.BG) }
         root.addView(Ui.title(this, "Mapear gamepad", "Funciona com gamepad USB, Bluetooth ou qualquer outro que o Android reconheça. Vale no Moonlight, na Sala VR e no Modo controle."))
@@ -51,7 +50,6 @@ class GamepadMapActivity : Activity() {
         refresh()
     }
 
-    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) Immersive.apply(this) }
 
     private fun refresh() {
         val pads = GamepadMap.connectedPads()

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Paleta do StormVR: neutros quase pretos e UM destaque (violeta). Verde = ok, âmbar = atenção. -->
+    <color name="storm_bg">#0B0C10</color>
+    <color name="storm_surface">#14161B</color>
+    <color name="storm_surface2">#1E2128</color>
+    <color name="storm_accent">#8B5CF6</color>
+    <color name="storm_muted">#9AA0AB</color>
+    <color name="storm_ok">#34D399</color>
+</resources>

@@ -29,17 +29,16 @@ class MainActivity : Activity() {
     private lateinit var btn6: Button
     private lateinit var btnStart: Button
     private lateinit var tvHint: TextView
+    private lateinit var dot: View
     private lateinit var tvStatus: TextView
     private val ui = Handler(Looper.getMainLooper())
     private val poll = object : Runnable {
         override fun run() { refreshStatus(); ui.postDelayed(this, 300) }
     }
 
-    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) com.stormvr.app.Immersive.apply(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Immersive.apply(this)
         prefs = Prefs(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(buildUi())
@@ -58,56 +57,56 @@ class MainActivity : Activity() {
     private fun buildUi(): View {
         val c = this
         fun dp(v: Int) = Ui.dp(c, v)
-        val root = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(30), dp(18), dp(24)); background = Ui.screenBg() }
+        val medium = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        val root = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(24)); background = Ui.screenBg() }
 
-        // ---- topo: logo + nome + engrenagem (configurações) + coração (apoie)
-        val top = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(14)) }
-        top.addView(android.widget.ImageView(c).apply { setImageResource(R.mipmap.ic_launcher) }, LinearLayout.LayoutParams(dp(52), dp(52)))
+        // ---- topo: logo, nome, apoiar e configurações
+        val top = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(2), dp(4), 0, dp(16)) }
+        top.addView(android.widget.ImageView(c).apply { setImageResource(R.mipmap.ic_launcher) }, LinearLayout.LayoutParams(dp(40), dp(40)))
         val names = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
-        names.addView(TextView(c).apply { text = "StormVR"; textSize = 26f; setTextColor(Color.WHITE); typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD) })
-        names.addView(TextView(c).apply { text = "Seu celular vira headset e controles"; textSize = 12.5f; setTextColor(Ui.MUTED) })
+        names.addView(TextView(c).apply { text = "StormVR"; textSize = 22f; setTextColor(Color.WHITE); typeface = medium })
+        names.addView(TextView(c).apply { text = "Seu celular como headset e controles"; textSize = 12.5f; setTextColor(Ui.MUTED) })
         top.addView(names, LinearLayout.LayoutParams(0, -2, 1f))
-        fun roundBtn(t: String, onClick: () -> Unit) = TextView(c).apply {
-            text = t; textSize = 21f; gravity = Gravity.CENTER; setTextColor(Color.WHITE); isClickable = true
-            background = Ui.round(Ui.CARD2, 24, c, Ui.STROKE); setOnClickListener { onClick() }
-        }
-        top.addView(roundBtn("💜") { startActivity(Intent(c, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_TAB, SettingsActivity.TAB_SUPPORT)) },
-            LinearLayout.LayoutParams(dp(46), dp(46)).apply { rightMargin = dp(8) })
-        top.addView(roundBtn("⚙") { startActivity(Intent(c, SettingsActivity::class.java)) }, LinearLayout.LayoutParams(dp(46), dp(46)))
+        top.addView(Ui.iconButton(c, Icon.HEART, "Apoiar o projeto") {
+            startActivity(Intent(c, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_TAB, 5))
+        }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { rightMargin = dp(8) })
+        top.addView(Ui.iconButton(c, Icon.SETTINGS, "Configurações") { startActivity(Intent(c, SettingsActivity::class.java)) },
+            LinearLayout.LayoutParams(dp(40), dp(40)))
         root.addView(top)
 
-        // ---- conectar ao PC + rastreamento da cabeça (um seletor, um botão)
-        val trk = Ui.section(c, "🖥", "Conectar ao PC", "Informe o IP do PC onde roda o SteamVR e escolha como a cabeça é rastreada.")
-        etHost = Ui.input(c, "ex.: 192.168.100.108", prefs.host); trk.addView(etHost, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })   // folga: os botões 3DoF/6DoF não encostam mais na caixa do IP
+        // ---- conexão com o PC: estado, IP, 3DoF/6DoF e o botão principal
+        val conn = Ui.card(c)
+        val statusRow = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(6)) }
+        dot = View(c).apply { background = Ui.dot(Ui.DIM) }
+        statusRow.addView(dot, LinearLayout.LayoutParams(dp(10), dp(10)).apply { rightMargin = dp(10) })
+        tvStatus = TextView(c).apply { textSize = 14f; setTextColor(Color.WHITE); setLineSpacing(0f, 1.1f) }
+        statusRow.addView(tvStatus, LinearLayout.LayoutParams(0, -2, 1f))
+        conn.addView(statusRow)
+        conn.addView(Ui.label(c, "IP do PC (onde roda o SteamVR)", 12.5f, Ui.MUTED))
+        etHost = Ui.input(c, "ex.: 192.168.100.108", prefs.host)
+        conn.addView(etHost, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        conn.addView(Ui.label(c, "Rastreamento da cabeça", 12.5f, Ui.MUTED))
         val seg = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
         btn3 = Ui.button(c, "3DoF") { setMode(false) }
         btn6 = Ui.button(c, "6DoF") { setMode(true) }
-        seg.addView(btn3, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(6) })
-        seg.addView(btn6, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(6) })
-        trk.addView(seg, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2); bottomMargin = dp(4) })
-        tvHint = Ui.label(c, "", 12f, Ui.MUTED); trk.addView(tvHint)
+        seg.addView(btn3, LinearLayout.LayoutParams(0, -2, 1f))
+        seg.addView(btn6, LinearLayout.LayoutParams(0, -2, 1f))
+        conn.addView(seg, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
+        tvHint = Ui.label(c, "", 12f, Ui.MUTED)
+        conn.addView(tvHint)
         btnStart = Ui.button(c, "Iniciar rastreamento", primary = true) { toggle() }
-        trk.addView(btnStart)
-        tvStatus = Ui.label(c, "", 13f, Color.WHITE); trk.addView(tvStatus)
-        root.addView(trk)
+        conn.addView(btnStart, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        root.addView(conn)
 
-        // ---- atalhos grandes
-        root.addView(Ui.label(c, "O que você quer fazer?", 15f, Color.WHITE))
-        root.addView(Ui.row(c,
-            Ui.tile(c, "🥽", "Sala VR", "navegador, TV e mãos", highlight = true) { startActivity(Intent(c, com.stormvr.app.vrroom.VrRoomActivity::class.java)) },
-            Ui.tile(c, "⚔️", "StormSaber", "jogo de sabres") { startActivity(Intent(c, StormSaberActivity::class.java)) }))
-        root.addView(Ui.row(c,
-            Ui.tile(c, "🕹", "Modo controle", "este celular vira controle") { startActivity(Intent(c, ControllerActivity::class.java)) },
-            Ui.tile(c, "📺", "Moonlight", "espelhar o PC") { startActivity(Intent(c, com.stormvr.app.moonlight.MoonlightActivity::class.java)) }))
-        root.addView(Ui.row(c,
-            Ui.tile(c, "📱", "Aplicativos", "apps do Android na TV") { startActivity(Intent(c, com.stormvr.app.applauncher.AppLauncherActivity::class.java)) },
-            Ui.tile(c, "🎮", "Gamepad", "mapear botões") { startActivity(Intent(c, GamepadMapActivity::class.java)) }))
-
-        // ---- apoie
-        root.addView(Ui.button(c, "💜  Me ajude a continuar melhorando o StormVR", primary = true) {
-            startActivity(Intent(c, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_TAB, SettingsActivity.TAB_SUPPORT))
-        })
-        root.addView(Ui.label(c, "Toque na engrenagem ⚙ para ajustes: posição do celular no headset, Bluetooth, S Pen, Moonlight e mais.", 12f, Ui.MUTED))
+        // ---- atalhos: uma lista só, no lugar de seis quadros grandes
+        root.addView(Ui.groupLabel(c, "Abrir"))
+        root.addView(Ui.listGroup(c, listOf(
+            Ui.listRow(c, "🥽", "Sala VR", "Navegador, TV e mãos", highlight = true) { startActivity(Intent(c, com.stormvr.app.vrroom.VrRoomActivity::class.java)) },
+            Ui.listRow(c, "⚔", "StormSaber", "Jogo de sabres") { startActivity(Intent(c, StormSaberActivity::class.java)) },
+            Ui.listRow(c, "🕹", "Modo controle", "Este celular vira controle") { startActivity(Intent(c, ControllerActivity::class.java)) },
+            Ui.listRow(c, "📺", "Moonlight", "Espelhar a tela do PC") { startActivity(Intent(c, com.stormvr.app.moonlight.MoonlightActivity::class.java)) },
+            Ui.listRow(c, "📱", "Aplicativos", "Apps do Android na Sala VR") { startActivity(Intent(c, com.stormvr.app.applauncher.AppLauncherActivity::class.java)) },
+            Ui.listRow(c, "🎮", "Gamepad", "Mapear os botões") { startActivity(Intent(c, GamepadMapActivity::class.java)) })))
         return ScrollView(c).apply { addView(root); background = Ui.screenBg(); isVerticalScrollBarEnabled = false }
     }
 
@@ -119,13 +118,19 @@ class MainActivity : Activity() {
         refreshMode()
     }
 
+    private var lastModeKey = ""
+    private var lastDotColor = 0
+
     private fun refreshMode() {
         val six = prefs.sixDof
-        fun style(b: Button, on: Boolean) { b.background = Ui.round(if (on) Ui.ACCENT else Ui.CARD2, 14, this) }
-        style(btn3, !six); style(btn6, six)
-        btn3.text = (if (!six) "● " else "") + "3DoF"; btn6.text = (if (six) "● " else "") + "6DoF"
-        tvHint.text = if (six) "6DoF: posição + rotação + mãos pela câmera (ARCore). O app precisa ficar na tela, aberto e com a tela ligada."
-                      else "3DoF: só rotação pelo giroscópio. Funciona em segundo plano e com a tela apagada (notificação “StormVR”)."
+        val key = "$six|${PoseService.State.running}"
+        if (key == lastModeKey) return                    // roda a cada 300 ms: só refaz os fundos quando algo mudou
+        lastModeKey = key
+        fun style(b: Button, on: Boolean, left: Boolean) { b.background = Ui.segment(this, on, left); b.setTextColor(if (on) Color.WHITE else Ui.MUTED) }
+        style(btn3, !six, true); style(btn6, six, false)
+        btn3.text = "3DoF"; btn6.text = "6DoF"
+        tvHint.text = if (six) "6DoF: posição, rotação e mãos pela câmera (ARCore). Deixe o app aberto e a tela ligada."
+                      else "3DoF: só rotação, pelo giroscópio. Funciona em segundo plano e com a tela apagada."
         btnStart.text = if (six) "Abrir rastreamento 6DoF" else if (PoseService.State.running) "Parar rastreamento 3DoF" else "Iniciar rastreamento 3DoF"
     }
 
@@ -155,16 +160,19 @@ class MainActivity : Activity() {
         if (!::tvStatus.isInitialized) return
         val six = prefs.sixDof
         refreshMode()
-        tvStatus.text = when {
-            prefs.host.isBlank() -> "Informe o IP do PC."
-            six -> "PC: ${prefs.host}:${prefs.port} · modo 6DoF"
+        val text = when {
+            prefs.host.isBlank() -> "Informe o IP do PC para começar."
+            six -> "PC ${prefs.host}:${prefs.port} · modo 6DoF"
             PoseService.State.running -> {
                 val v = FloatArray(4)
                 val ok = PoseService.State.service?.snapshot(v) == true
-                "Enviando 3DoF para ${prefs.host}:${prefs.port}" + (if (ok) " · %.0f pacotes/s".format(v[0]) else "") +
+                "Enviando para ${prefs.host}:${prefs.port}" + (if (ok) " · %.0f pacotes/s".format(v[0]) else "") +
                     (if (PoseService.State.error.isNotEmpty()) "\n" + PoseService.State.error else "")
             }
-            else -> "PC: ${prefs.host}:${prefs.port} · parado"
+            else -> "PC ${prefs.host}:${prefs.port} · parado"
         }
+        if (tvStatus.text.toString() != text) tvStatus.text = text
+        val color = if (!six && PoseService.State.running) Ui.OK else Ui.DIM
+        if (color != lastDotColor) { lastDotColor = color; dot.background = Ui.dot(color) }
     }
 }

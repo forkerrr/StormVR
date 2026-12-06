@@ -24,11 +24,9 @@ class MoonlightActivity : Activity() {
     private lateinit var etIp: EditText
     private lateinit var tvStatus: TextView
 
-    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) com.stormvr.app.Immersive.apply(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        com.stormvr.app.Immersive.apply(this)
         st = MoonlightStore(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setContentView(build())
