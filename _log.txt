@@ -1,0 +1,35 @@
+apk: apk/app-debug.apk
+Performing Streamed Install
+Success
+Physical size: 1080x2400
+Status: ok
+ok: main (195796 bytes)
+Status: ok
+ok: settings_tab0 (241556 bytes)
+Status: ok
+ok: settings_tab1 (129904 bytes)
+Status: ok
+ok: settings_tab2 (139181 bytes)
+Status: ok
+ok: settings_tab3 (104118 bytes)
+Status: ok
+ok: settings_tab4 (46582 bytes)
+Status: ok
+ok: settings_tab5 (119415 bytes)
+Status: ok
+ok: settings_tab6 (221458 bytes)
+Status: ok
+ok: controller (230932 bytes)
+Status: ok
+ok: gamepad (123180 bytes)
+Status: ok
+ok: moonlight (178582 bytes)
+Status: ok
+ok: applauncher (168874 bytes)
+Status: ok
+ok: spen (74385 bytes)
+Status: ok
+ok: vrroom (95456 bytes)
+Status: ok
+ok: saber (462792 bytes)
+fim
