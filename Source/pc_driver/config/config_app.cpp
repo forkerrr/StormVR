@@ -497,7 +497,7 @@ static void Layout() {
         button(206, 310, 170, 34, L"Identificar", BTN_IDENTIFY);
         button(382, 310, 188, 34, L"Restaurar principal", BTN_RESTORE_PRIMARY);
         check(30, 350, 540, L"Só criar o headset com o celular conectado (reinicie)", kNeedPhone.key, kNeedPhone.def);
-        check(30, 392, 540, L"Tornar principal ao abrir o SteamVR (restaura ao fechar)", kMakePrimary.key, kMakePrimary.def);
+        check(30, 392, 540, L"Tornar principal (pode piscar as telas)", kMakePrimary.key, kMakePrimary.def);
         cycle(30, 436, 540, L"Resolução do monitor:", &kHmdResMode, &kOptRes, 50);
         cycle(30, 480, 540, L"Taxa de atualização:", &kHmdHzMode, &kOptHz, 50);
         cycle(30, 524, 540, L"Rastreamento:", &kTrackMode, &kOptTrack, 38);

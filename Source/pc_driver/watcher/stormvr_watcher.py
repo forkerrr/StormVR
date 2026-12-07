@@ -139,6 +139,32 @@ class ProcessProbe:
         return self._val
 
 
+def has_virtual_monitor():
+    """True se existe algum monitor na area de trabalho alem do principal (o monitor virtual do Apollo, ou um segundo monitor).
+    Fora do Windows devolve True. Mesma regra do driver: o headset nunca e criado sobre o monitor principal sem autorizacao."""
+    if not IS_WIN:
+        return True
+    import ctypes
+    from ctypes import wintypes as wt
+
+    class DISPLAY_DEVICEW(ctypes.Structure):
+        _fields_ = [("cb", wt.DWORD), ("DeviceName", wt.WCHAR * 32), ("DeviceString", wt.WCHAR * 128), ("StateFlags", wt.DWORD),
+                    ("DeviceID", wt.WCHAR * 128), ("DeviceKey", wt.WCHAR * 128)]
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.EnumDisplayDevicesW.argtypes = [wt.LPCWSTR, wt.DWORD, ctypes.POINTER(DISPLAY_DEVICEW), wt.DWORD]
+    user32.EnumDisplayDevicesW.restype = wt.BOOL
+    attached, primary_flag, mirroring = 0x1, 0x4, 0x8
+    for i in range(64):
+        dd = DISPLAY_DEVICEW()
+        dd.cb = ctypes.sizeof(dd)
+        if not user32.EnumDisplayDevicesW(None, i, ctypes.byref(dd), 0):
+            break
+        if (dd.StateFlags & attached) and not (dd.StateFlags & mirroring) and not (dd.StateFlags & primary_flag):
+            return True
+    return False
+
+
 def launch_steamvr(args, log):
     try:
         if args.launch_cmd:
@@ -196,11 +222,27 @@ class Watcher:
         self.steamvr_up = False      # visto no ultimo ciclo
         self.armed = True            # False = acabou de fechar o SteamVR: espera o celular ficar quieto antes de reabrir
         self.phone_at = 0.0          # instante (monotonic) do ultimo pacote valido; so atualiza enquanto o watcher escuta
+        self.ready_check = None      # bandeja: callable() -> True quando ha monitor para o headset (monitor virtual ou uso do principal autorizado)
+        self.waiting = None          # 'monitor' enquanto o celular transmite mas ainda nao ha monitor virtual
+        self._ready_at, self._ready_val = -1e9, True
         self._thread = None
 
     # --- usado pela bandeja
     def phone_recent(self, within=3.0):
         return self.phone_at > 0 and time.monotonic() - self.phone_at < within
+
+    def _ready(self):
+        """ready_check com cache de 1,5 s (enumerar monitores a cada pacote seria desperdicio)."""
+        if self.ready_check is None:
+            return True
+        now = time.monotonic()
+        if now - self._ready_at >= 1.5:
+            self._ready_at = now
+            try:
+                self._ready_val = bool(self.ready_check())
+            except Exception:
+                self._ready_val = True           # na duvida nao trava o usuario
+        return self._ready_val
 
     def launch_now(self):
         ok = launch_steamvr(self.args, self.log)
@@ -276,6 +318,12 @@ class Watcher:
                     recent = [t for t in recent if now - t <= args.window]
                     recent.append(now)
                     if len(recent) >= args.min_packets:
+                        if not self._ready():     # sem monitor virtual o headset nao seria criado: espera em vez de abrir um SteamVR vazio
+                            if self.waiting is None:
+                                self.waiting = "monitor"
+                                log("Celular transmitindo, mas nao ha monitor virtual: aguardando (inicie o stream do Apollo)")
+                            continue
+                        self.waiting = None
                         log("Celular transmitindo (%s): abrindo o SteamVR" % addr[0])
                         sock.close(); sock = None     # solta a porta ANTES: o driver precisa dela assim que carregar
                         recent.clear()
@@ -287,9 +335,12 @@ class Watcher:
                             t0 = time.monotonic()
                             while time.monotonic() - t0 < 90 and not probe.up(force=True) and not self.stop_evt.is_set():
                                 self.stop_evt.wait(1.0)
-                elif not self.armed and now - last_packet >= args.quiet_rearm:
-                    self.armed = True
-                    log("Celular quieto: watcher armado de novo")
+                else:
+                    if self.waiting and now - last_packet >= 3.0:
+                        self.waiting = None       # o celular parou: nao ha mais o que esperar
+                    if not self.armed and now - last_packet >= args.quiet_rearm:
+                        self.armed = True
+                        log("Celular quieto: watcher armado de novo")
         finally:
             if sock is not None:
                 sock.close()

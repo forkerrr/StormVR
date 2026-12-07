@@ -422,9 +422,21 @@
     },
     {
      "t": "check",
-     "label": "Tornar principal ao abrir o SteamVR",
-     "key": "hmd_make_primary",
+     "label": "Só criar o headset com o celular conectado",
+     "key": "hmd_need_phone",
      "def": true
+    },
+    {
+     "t": "check",
+     "label": "Usar o monitor principal se não houver monitor virtual",
+     "key": "hmd_allow_primary",
+     "def": false
+    },
+    {
+     "t": "check",
+     "label": "Tornar o monitor do headset o principal (pode piscar as telas)",
+     "key": "hmd_primary_monitor",
+     "def": false
     },
     {
      "t": "cycle",
@@ -2008,7 +2020,9 @@
   "arm_simple_elbow": "f",
   "hands_smooth": "f",
   "head_flip_180": "b",
-  "hmd_make_primary": "b",
+  "hmd_need_phone": "b",
+  "hmd_allow_primary": "b",
+  "hmd_primary_monitor": "b",
   "key_move_mod": "b",
   "key_depth_mod": "b",
   "key_toggle": "b",
@@ -2237,7 +2251,9 @@
   "arm_simple_elbow": 0.28,
   "hands_smooth": 45.0,
   "head_flip_180": false,
-  "hmd_make_primary": true,
+  "hmd_need_phone": true,
+  "hmd_allow_primary": false,
+  "hmd_primary_monitor": false,
   "key_move_mod": true,
   "key_depth_mod": true,
   "key_toggle": true,

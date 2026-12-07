@@ -75,6 +75,54 @@ check("menu: painel WEB desabilitado em sessao ociosa", not item(model(steamvr_u
 ids = [x["id"] for x in m if x["kind"] == "item" and x["id"]]
 check("menu: ids unicos", len(ids) == len(set(ids)))
 
+# ------------------------------------------------------------------ A5: monitor principal (hmd_allow_primary) e preferencias da bandeja
+check("hmd_allow_primary comeca desligado (nao cobrir a tela do usuario)", T.read_allow_primary(vs) is False)
+T.write_bool(vs, "hmd_allow_primary", True)
+check("grava hmd_allow_primary=true sem perder as outras chaves", T.read_allow_primary(vs) is True and json.load(open(vs, encoding="utf-8"))["driver_stormvr"]["fov"] == 90.5)
+pf = os.path.join(tmp, "sub", "tray.json")
+check("preferencias: padrao = fechar o SteamVR sem uso", T.load_prefs(pf) == {"auto_close": True})
+check("preferencias: salva (criando a pasta) e le de volta", T.save_prefs(pf, {"auto_close": False}) and T.load_prefs(pf) == {"auto_close": False})
+with open(pf, "w") as f: f.write("lixo")
+check("preferencias corrompidas: volta ao padrao sem erro", T.load_prefs(pf) == {"auto_close": True})
+
+# ------------------------------------------------------------------ A6: textos para "sem monitor virtual"
+check("aberto sem headset por falta de monitor virtual: explica o motivo", T.describe(True, {"mode": "idle", "reason": "monitor"}, False, False)[1].startswith("Sem monitor virtual"))
+check("aberto sem headset por falta de celular: motivo diferente", T.describe(True, {"mode": "idle", "reason": "phone"}, False, False)[1] == "Celular: nao conectado")
+check("watcher esperando monitor virtual (SteamVR fechado)", "monitor virtual" in T.describe(False, {}, True, False, "monitor")[1])
+
+# ------------------------------------------------------------------ A7: fechar sozinho o SteamVR que ninguem usa (Discord / consumo)
+IC = T.IdleCloser
+c = IC()
+check("ocioso por menos de 15 s: nao fecha", not c.update(0, True, "idle", "0", False, True) and not c.update(14, True, "idle", "0", False, True))
+check("ocioso por 15 s sem nenhum compositor: FECHA", c.update(15, True, "idle", "0", False, True) is True)
+check("logo depois nao repete (intervalo de 60 s)", not c.update(16, True, "idle", "0", False, True) and not c.update(40, True, "idle", "0", False, True))
+c = IC()
+c.update(0, True, "idle", "0", True, True)
+check("headset de OUTRA marca em uso (vrcompositor rodando): NUNCA fecha", not c.update(500, True, "idle", "0", True, True))
+c = IC(); c.update(0, True, "idle", "0", False, True)
+check("compositor aparece no meio da espera: zera a contagem", not c.update(10, True, "idle", "0", True, True) and not c.update(20, True, "idle", "0", False, True))
+c = IC(); c.update(0, True, "idle", "0", False, False)
+check("opcao desligada no menu: nunca fecha", not c.update(999, True, "idle", "0", False, False))
+c = IC(); c.update(0, True, "vr", "1", False, True)
+check("VR ativo com celular transmitindo: nunca fecha", not c.update(9999, True, "vr", "1", False, True))
+c = IC(); c.update(0, True, "vr", "2", False, True)
+check("celular sem sinal por menos de 2 min: espera", not c.update(100, True, "vr", "2", False, True))
+check("celular sem sinal por 2 min: fecha", c.update(120, True, "vr", "2", False, True) is True)
+c = IC(); c.update(0, True, "vr", "2", False, True); c.update(60, True, "vr", "1", False, True)
+check("celular voltou antes: zera a contagem", not c.update(130, True, "vr", "2", False, True))
+c = IC(); c.update(0, True, None, None, False, True)
+check("SteamVR aberto mas o driver nao escreveu status (outro headset/driver): nao mexe", not c.update(9999, True, None, None, False, True))
+c = IC(); c.update(0, True, "idle", "0", False, True)
+check("SteamVR fechou por conta propria: zera", not c.update(10, False, None, None, False, True) and not c.update(20, True, "idle", "0", False, True))
+
+# menu: novas opcoes
+m = model(auto_close=False, allow_primary=True)
+check("menu: 'fechar sozinho' reflete a preferencia", item(m, T.ID_AUTOCLOSE)["checked"] is False)
+check("menu: 'usar monitor principal' habilitado e marcado com o SteamVR fechado", item(m, T.ID_ALLOWPRIMARY)["enabled"] and item(m, T.ID_ALLOWPRIMARY)["checked"])
+check("menu: 'usar monitor principal' desabilitado com o SteamVR aberto", not item(model(steamvr_up=True, mode="idle"), T.ID_ALLOWPRIMARY)["enabled"])
+ids = [x["id"] for x in m if x["kind"] == "item" and x["id"]]
+check("menu: ids continuam unicos", len(ids) == len(set(ids)))
+
 # ------------------------------------------------------------------ B: Windows de verdade
 if T.IS_WIN:
     import ctypes
@@ -98,7 +146,9 @@ if T.IS_WIN:
 
     calls = []
     status_path = os.path.join(tmp, "status_b.ini")
+    prefs_b = os.path.join(tmp, "prefs_b", "tray.json")
     hooks = {"settings_path": lambda: vs, "status_path": lambda: status_path, "autostart_get": lambda: False,
+             "prefs_path": lambda: prefs_b, "compositor_up": lambda: False,
              "autostart_set": lambda on: calls.append(("autostart", on)) or True,
              "open_steamvr": lambda: calls.append("open"), "close_steamvr": lambda: calls.append("close"),
              "open_url": lambda u: calls.append(("url", u)), "open_dir": lambda p: calls.append(("dir", p))}
@@ -136,6 +186,12 @@ if T.IS_WIN:
     post(T.ID_LOGS);  check("comando 'pasta de logs' abre uma pasta", wait_for(lambda: any(isinstance(c, tuple) and c[0] == "dir" for c in calls)))
     before = T.read_need_phone(vs)
     post(T.ID_NEEDPHONE); check("comando 'so criar headset com celular' inverte a opcao no arquivo", wait_for(lambda: T.read_need_phone(vs) is (not before)))
+    before = T.read_allow_primary(vs)
+    post(T.ID_ALLOWPRIMARY); check("comando 'usar monitor principal' inverte hmd_allow_primary no arquivo", wait_for(lambda: T.read_allow_primary(vs) is (not before)))
+    post(T.ID_AUTOCLOSE); check("comando 'fechar sozinho' desliga e grava a preferencia", wait_for(lambda: app.prefs.get("auto_close") is False and T.load_prefs(prefs_b)["auto_close"] is False))
+    post(T.ID_AUTOCLOSE); check("e liga de novo", wait_for(lambda: app.prefs.get("auto_close") is True))
+    import stormvr_watcher as _W
+    check("has_virtual_monitor() roda no Windows e devolve um booleano", isinstance(_W.has_virtual_monitor(), bool))
     app.notify("StormVR", "teste de aviso"); time.sleep(0.3)
     check("aviso (balao) enfileirado sem erro", not any("Erro" in l for l in logs))
     post(0xFFFF)  # comando desconhecido: nao pode derrubar a bandeja

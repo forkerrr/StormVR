@@ -82,7 +82,9 @@ SETTINGS = [
     # ---- Headset / janela
     ("Headset", "hmd_enabled", "b", "Criar o headset virtual", True, 0, 1, 1),
     ("Headset", "hmd_force_fs", "b", "Forçar a janela do compositor em tela cheia", True, 0, 1, 1),
-    ("Headset", "hmd_make_primary", "b", "Tornar o monitor do headset o principal enquanto o SteamVR roda", True, 0, 1, 1),
+    ("Headset", "hmd_need_phone", "b", "So criar o headset com o celular conectado", True, 0, 1, 1),
+    ("Headset", "hmd_allow_primary", "b", "Usar o monitor principal se nao houver monitor virtual", False, 0, 1, 1),
+    ("Headset", "hmd_primary_monitor", "b", "Tornar o monitor do headset o principal (pode piscar as telas)", False, 0, 1, 1),
     ("Headset", "hmd_win_x", "i", "Janela: X", 0, -32768, 32768, 10),
     ("Headset", "hmd_win_y", "i", "Janela: Y", 0, -32768, 32768, 10),
     ("Headset", "hmd_win_w", "i", "Janela: largura (2 olhos lado a lado)", 1920, 640, 7680, 10),
@@ -101,7 +103,7 @@ SETTINGS = [
     ("Rede", "head_port", "i", "Porta UDP da cabeça", 5556, 1024, 65535, 1),
     ("Rede", "hand_port", "i", "Porta UDP das mãos", 5557, 1024, 65535, 1),
 ]
-RISKY = {("hmd_make_primary", True): "Isto muda o monitor PRINCIPAL do Windows enquanto o SteamVR estiver aberto. Continuar?",
+RISKY = {("hmd_primary_monitor", True): "Isto muda o monitor PRINCIPAL do Windows enquanto o SteamVR estiver aberto. Continuar?",
          ("hmd_enabled", False): "Desligar o headset virtual remove o visor do SteamVR (os controles continuam). Continuar?"}
 COMMANDS = [("Recentralizar a cabeça", 4), ("Recentralizar controle ESQUERDO", 11), ("Recentralizar controle DIREITO", 10),
             ("Recentrar yaw dos dois controles", 0), ("Zerar todos os eixos", 1), ("Calibrar giroscópio", 2),

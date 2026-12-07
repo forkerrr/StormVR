@@ -179,7 +179,7 @@ static void ApplyExternalIni() {
 }
 
 
-// ---- Status para a bandeja (tray): %LOCALAPPDATA%\StormVR\status.ini  ->  pid / mode (idle|vr|nohmd) / phone (0 nunca recebeu, 1 transmitindo, 2 sem pacotes).
+// ---- Status para a bandeja (tray): %LOCALAPPDATA%\StormVR\status.ini  ->  pid / mode (idle|vr|nohmd) / phone (0 nunca recebeu, 1 transmitindo, 2 sem pacotes) / reason (idle: phone|monitor).
 // Sao 3 linhas, reescritas SO quando algo muda (troca atomica por MoveFileEx) e apagadas no Cleanup.
 static std::mutex g_statusMx;
 static std::string g_statusLast;
@@ -188,9 +188,9 @@ static std::string StatusPath() {
     const DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", base, MAX_PATH);
     return (n ? std::string(base) : std::string(".")) + "\\StormVR\\status.ini";
 }
-static void WriteStatusFile(const char* mode, unsigned phone) {
-    char body[96];
-    snprintf(body, sizeof(body), "pid=%lu\nmode=%s\nphone=%u\n", (unsigned long)GetCurrentProcessId(), mode, phone);
+static void WriteStatusFile(const char* mode, unsigned phone, const char* reason = "") {
+    char body[128];
+    snprintf(body, sizeof(body), "pid=%lu\nmode=%s\nphone=%u\nreason=%s\n", (unsigned long)GetCurrentProcessId(), mode, phone, reason);
     std::lock_guard<std::mutex> lk(g_statusMx);
     if (g_statusLast == body) return;
     g_statusLast = body;
@@ -1012,13 +1012,17 @@ static void PrepareHeadsetMonitor(std::string& dev, uint32_t& status) {
     const std::vector<MonitorInfo> mons = ListMonitors();
     dev = GetS(kHmdMonitorKey); status = 0;
     const MonitorInfo* pick = nullptr;
-    for (const MonitorInfo& m : mons) if (m.dev == dev) pick = &m;
+    for (const MonitorInfo& m : mons) if (m.dev == dev) pick = &m;                       // escolha explicita do usuario: vale mesmo sendo o principal
     if (!pick) {
         if (!dev.empty()) DiagLog("AVISO: monitor '%s' nao encontrado; escolhendo automatico", dev.c_str());
-        for (const MonitorInfo& m : mons) if (!m.primary) { pick = &m; break; }          // prefere um que nao seja o principal
-        if (!pick) for (const MonitorInfo& m : mons) if (m.primary) { pick = &m; break; }
-        if (!pick && !mons.empty()) pick = &mons[0];
+        for (const MonitorInfo& m : mons) if (!m.primary) { pick = &m; break; }          // o monitor virtual (ex.: o do Apollo) ou um segundo monitor
+        if (!pick && GetB(kAllowPrimary)) for (const MonitorInfo& m : mons) if (m.primary) { pick = &m; break; }
         status = 1;
+        if (!pick) {                                                                      // so existe o principal: NAO cobrir a tela do usuario
+            dev.clear(); status = mons.empty() ? 2 : 4;
+            if (status == 4) DiagLog("Sem monitor virtual: so ha o principal (hmd_allow_primary)");
+            return;
+        }
     }
     if (!pick) { dev.clear(); status = 2; return; }
     dev = pick->dev;
@@ -1279,22 +1283,29 @@ public:
         udpL_.SetForced(HAND_LEFT);
         head_.Start(GetI(kHeadPort));       // primeiro: alem de receber a pose, serve de sonda "o celular esta conectado?"
         bool makeHmd = GetB(kHmdEnabled);
-        bool noPhoneSession = false;        // SteamVR aberto sem o celular (ex.: por um jogo): sessao OCIOSA, sem headset/tela/paineis/portas/loop
-        if (makeHmd && SkipHmdWithoutPhone()) {
-            makeHmd = false; noPhoneSession = true;
+        bool idleSession = false;           // sessao OCIOSA (sem celular ou sem monitor virtual): sem headset/tela/paineis/portas/loop
+        const char* idleWhy = "";
+        std::string hdev; uint32_t hstatus = 0;
+        if (makeHmd && SkipHmdWithoutPhone()) { makeHmd = false; idleSession = true; idleWhy = "phone"; }
+        if (makeHmd) {
+            RestoreDisplayLayout();         // sobra de uma sessao anterior que fechou de forma abrupta
+            PrepareHeadsetMonitor(hdev, hstatus);       // decide o monitor ANTES de abrir portas e threads
+            if (hdev.empty() && hstatus == 4) {         // so existe o monitor principal: nao cobrir a tela do usuario
+                makeHmd = false; idleSession = true; idleWhy = "monitor";
+                DLog("[stormvr] SteamVR aberto SEM monitor virtual (so existe o monitor principal): headset nao criado para nao cobrir a sua tela. "
+                     "Inicie o stream do Apollo (ele cria o monitor virtual) antes do SteamVR, ou ligue hmd_allow_primary.");
+            }
+        }
+        if (idleSession) {
             head_.Stop();                   // solta a porta da pose: ela e da MAQUINA toda (outro usuario/sessao pode precisar dela)
             RestoreDisplayLayout();         // se uma sessao anterior fechou de forma abrupta, ainda devolve o monitor principal original
-        }
-        if (!noPhoneSession) {
+        } else {
             timeBeginPeriod(1); timerRaised_ = true;     // timer de 1 ms e GLOBAL no Windows (mais consumo): so enquanto ha VR de verdade
             udp_.Start(GetI(kUdpPort));
             udpL_.Start(GetI(kUdpPortL));
             hand_.Start(GetI(kHandPort));
         }
         if (makeHmd) {                      // o HMD precisa ser adicionado antes dos controles (indice 0)
-            RestoreDisplayLayout();         // sobra de uma sessao anterior que fechou de forma abrupta
-            std::string hdev; uint32_t hstatus = 0;
-            PrepareHeadsetMonitor(hdev, hstatus);
             hmd_ = std::make_unique<HmdDevice>(hdev, hstatus);
             VRServerDriverHost()->TrackedDeviceAdded("STORM-HMD", TrackedDeviceClass_HMD, hmd_.get());
             fs_.Start(hmd_->WinX(), hmd_->WinY(), (int)hmd_->WinW(), (int)hmd_->WinH(), GetB(kForceFs));   // sempre roda: mantem a janela viva; so recoloca a geometria com "Forcar tela cheia"
@@ -1306,19 +1317,19 @@ public:
         for (int h = 0; h < HAND_COUNT; ++h)
             VRServerDriverHost()->TrackedDeviceAdded(pad_[h]->Serial(), TrackedDeviceClass_Controller, pad_[h].get());
 
-        if (!noPhoneSession) {              // sessao ociosa: nenhuma thread (o Loop gira a ~500 Hz e le teclado/config)
+        if (!idleSession) {              // sessao ociosa: nenhuma thread (o Loop gira a ~500 Hz e le teclado/config)
             running_ = true;
             thread_ = std::thread([this] { Loop(); });
         }
-        if (!noPhoneSession && GetB(kAntiIdle)) {                                   // melhor esforco: o SteamVR pode ignorar/recusar estas chaves
+        if (!idleSession && GetB(kAntiIdle)) {                                   // melhor esforco: o SteamVR pode ignorar/recusar estas chaves
             EVRSettingsError pe;
             VRSettings()->SetBool("power", "pauseCompositorOnStandby", false, &pe);
             VRSettings()->SetFloat("power", "turnOffScreensTimeout", 86400.f, &pe);
             VRSettings()->SetBool("power", "turnOffControllersOnStandby", false, &pe);
         }
-        if (!noPhoneSession && GetB(kConfigOverlay, true)) LaunchConfigApp();
-        if (!noPhoneSession && GetB(kWebAutostart, true)) LaunchWebApp();       // painel WEB no celular: sobe e desce junto com o SteamVR
-        WriteStatusFile(noPhoneSession ? "idle" : (hmd_ ? "vr" : "nohmd"), 0);          // para a bandeja (tray)
+        if (!idleSession && GetB(kConfigOverlay, true)) LaunchConfigApp();
+        if (!idleSession && GetB(kWebAutostart, true)) LaunchWebApp();       // painel WEB no celular: sobe e desce junto com o SteamVR
+        WriteStatusFile(idleSession ? "idle" : (hmd_ ? "vr" : "nohmd"), 0, idleWhy);          // para a bandeja (tray)
         return VRInitError_None;
     }
 

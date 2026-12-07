@@ -73,7 +73,7 @@ jobs:
           $dll = (Resolve-Path "Source/pc_driver/package/stormvr/bin/win64/driver_stormvr.dll").Path
           $exe = (Resolve-Path "build/Release/driver_gate_test.exe").Path
           $all = ""; $fail = 0
-          foreach ($s in 1,2,3,4) {
+          foreach ($s in 1,2,3,4,5) {
             $o = & $exe $s $dll 2>&1 | Out-String
             if ($LASTEXITCODE -ne 0) { $fail++ }
             Write-Host "=== cenario $s ==="; Write-Host $o

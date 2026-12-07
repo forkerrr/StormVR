@@ -27,10 +27,10 @@ with open(HELPER, "w") as f:
     f.write("import subprocess, sys\nopen(%r, 'w').close()\nsubprocess.Popen(%r, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
             % (MARK, fake_cmd(7)))
 
-def send(n, gap=0.02, junk=False):
+def send(n, gap=0.02, junk=False, port=None):
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     for _ in range(n):
-        s.sendto(b"JUNK" + b"\0" * 10 if junk else PKT, ("127.0.0.1", PORT)); time.sleep(gap)
+        s.sendto(b"JUNK" + b"\0" * 10 if junk else PKT, ("127.0.0.1", port or PORT)); time.sleep(gap)
     s.close()
 
 def fake_running():
@@ -90,6 +90,36 @@ try:
     stop[0] = True; time.sleep(4)             # celular quieto > 2 s -> rearma
     send(20)
     check("depois do celular ficar quieto e voltar: abre de novo", wait_until(lambda: os.path.exists(MARK), 15))
+    # ---- monitor virtual: celular transmitindo mas SEM monitor -> espera (nao abre SteamVR vazio); quando o monitor aparece, abre
+    w.terminate()
+    for _ in range(20):                       # garante que nenhum "SteamVR" falso da fase anterior sobrou (senao o novo watcher nasce desarmado)
+        kill_fake()
+        if not fake_running(): break
+        time.sleep(0.5)
+    time.sleep(1)
+    if os.path.exists(MARK): os.remove(MARK)
+    sys.path.insert(0, os.path.join(HERE, "..", "watcher"))
+    import stormvr_watcher as W
+    logs2 = []
+    a2 = W.parse_args(["--port", "15558", "--proc", FAKE_NAME, "--quiet-rearm", "2", "--poll", "0.3", "--launch-cmd", '"%s" "%s"' % (sys.executable, HELPER)])
+    w2 = W.Watcher(a2, lambda m: logs2.append(m))
+    monitor = [False]
+    w2.ready_check = lambda: monitor[0]
+    w2.start(); time.sleep(1.0)
+    send(30, port=15558); time.sleep(0.5)
+    check("celular transmitindo SEM monitor virtual: o watcher fica 'aguardando monitor' (a bandeja mostra o motivo)", w2.waiting == "monitor")
+    time.sleep(2.0)
+    check("e NAO abre o SteamVR vazio", not os.path.exists(MARK))
+    time.sleep(2.0)
+    check("se o celular para de transmitir, deixa de aguardar", w2.waiting is None)
+    send(30, port=15558); time.sleep(0.3)
+    monitor[0] = True
+    t_end = time.time() + 12
+    while time.time() < t_end and not os.path.exists(MARK):
+        send(10, port=15558)
+    check("quando o monitor virtual aparece (celular ainda transmitindo): abre o SteamVR", os.path.exists(MARK))
+    check("e deixa de aguardar", w2.waiting is None)
+    w2.stop(); kill_fake()
 finally:
     w.terminate(); kill_fake(); shutil.rmtree(tmp, ignore_errors=True)
 print("\n--- log do watcher ---"); print("\n".join(logs))

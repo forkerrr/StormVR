@@ -28,6 +28,7 @@ WEB_URL = "http://localhost:8787"
 
 # ids do menu
 ID_OPEN, ID_CLOSE, ID_AUTO, ID_NEEDPHONE, ID_WEB, ID_STARTUP, ID_LOGS, ID_QUIT = 1010, 1011, 1020, 1021, 1030, 1040, 1050, 1099
+ID_ALLOWPRIMARY, ID_AUTOCLOSE = 1022, 1023
 
 
 def appdir():
@@ -49,17 +50,17 @@ def vrsettings_path():
     return os.path.join(steam_path(), "config", "steamvr.vrsettings")
 
 
-def read_need_phone(path):
-    """hmd_need_phone atual (padrao do driver: ligado)."""
+def read_bool(path, key, default):
+    """Le driver_stormvr.<key> do steamvr.vrsettings (default se o arquivo/chave nao existir)."""
     try:
         with open(path, "r", encoding="utf-8-sig") as f:
-            return bool(json.load(f).get(SECTION, {}).get("hmd_need_phone", True))
+            return bool(json.load(f).get(SECTION, {}).get(key, default))
     except (OSError, ValueError, AttributeError):
-        return True
+        return default
 
 
-def write_need_phone(path, value):
-    """Grava driver_stormvr.hmd_need_phone no steamvr.vrsettings. SO com o SteamVR FECHADO (ele reescreve o arquivo ao sair).
+def write_bool(path, key, value):
+    """Grava driver_stormvr.<key> no steamvr.vrsettings. SO com o SteamVR FECHADO (ele reescreve o arquivo ao sair).
     Arquivo ilegivel/invalido -> levanta erro e NAO mexe em nada. Faz uma copia de seguranca na primeira vez e troca o arquivo de forma atomica."""
     data = {}
     if os.path.exists(path):
@@ -68,11 +69,49 @@ def write_need_phone(path, value):
         bak = path + ".stormvr-backup"
         if not os.path.exists(bak):
             shutil.copyfile(path, bak)
-    data.setdefault(SECTION, {})["hmd_need_phone"] = bool(value)
+    data.setdefault(SECTION, {})[key] = bool(value)
     tmp = path + ".stormvr-tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=3)
     os.replace(tmp, path)
+
+
+def read_need_phone(path):
+    return read_bool(path, "hmd_need_phone", True)
+
+
+def write_need_phone(path, value):
+    write_bool(path, "hmd_need_phone", value)
+
+
+def read_allow_primary(path):
+    return read_bool(path, "hmd_allow_primary", False)
+
+
+PREF_DEFAULTS = {"auto_close": True}
+
+
+def load_prefs(path):
+    """Preferencias so da bandeja (tray.json em %LOCALAPPDATA%\\StormVR)."""
+    prefs = dict(PREF_DEFAULTS)
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            prefs.update({k: v for k, v in json.load(f).items() if k in PREF_DEFAULTS})
+    except (OSError, ValueError, AttributeError):
+        pass
+    return prefs
+
+
+def save_prefs(path, prefs):
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(prefs, f)
+        os.replace(tmp, path)
+        return True
+    except OSError:
+        return False
 
 
 # ----------------------------------------------------------------------------------------------- status do driver (status.ini)
@@ -90,9 +129,11 @@ def read_status(path):
     return out
 
 
-def describe(steamvr_up, status, watcher_phone, paused):
+def describe(steamvr_up, status, watcher_phone, paused, waiting=None):
     """(linha_steamvr, linha_celular, estado_do_icone) a partir do que se sabe agora."""
     if not steamvr_up:
+        if waiting == "monitor":
+            return "SteamVR: fechado", "Celular transmitindo, aguardando monitor virtual", "paused" if paused else "idle"
         phone = "Celular: transmitindo" if watcher_phone else "Celular: aguardando"
         return "SteamVR: fechado", phone, ("paused" if paused else "closed")
     mode, ph = status.get("mode"), status.get("phone")
@@ -100,10 +141,51 @@ def describe(steamvr_up, status, watcher_phone, paused):
         phone = {"1": "Celular: transmitindo", "2": "Celular: sem sinal"}.get(ph, "Celular: aguardando")
         return "SteamVR: aberto, VR ativo", phone, "vr"
     if mode == "idle":
+        if status.get("reason") == "monitor":
+            return "SteamVR: aberto, sem headset", "Sem monitor virtual (inicie o stream do Apollo)", "idle"
         return "SteamVR: aberto, sem headset", "Celular: nao conectado", "idle"
     if mode == "nohmd":
         return "SteamVR: aberto, headset desligado", "Celular: --", "idle"
     return "SteamVR: aberto", "Celular: --", "idle"
+
+
+class IdleCloser:
+    """Decide quando fechar um SteamVR que ninguem usa (some a presenca 'SteamVR' do Discord e o consumo).
+    Fecha quando (1) o StormVR esta ocioso (sem celular / sem monitor virtual) E nao ha vrcompositor rodando (ou seja, nenhum OUTRO headset
+    esta em uso: quem usa Index/Quest nunca e afetado), por IDLE_SECS; ou (2) o VR do StormVR esta com o celular sem sinal por LOST_SECS."""
+    IDLE_SECS, LOST_SECS, COOLDOWN = 15.0, 120.0, 60.0
+
+    def __init__(self):
+        self.idle_since = None
+        self.lost_since = None
+        self.last_close = -1e9
+
+    def reset(self):
+        self.idle_since = self.lost_since = None
+
+    def update(self, now, steamvr_up, mode, phone, compositor_up, enabled):
+        if not (enabled and steamvr_up):
+            self.reset()
+            return False
+        if now - self.last_close < self.COOLDOWN:
+            return False
+        if mode == "idle" and not compositor_up:
+            if self.idle_since is None:
+                self.idle_since = now
+            if now - self.idle_since >= self.IDLE_SECS:
+                self.last_close = now; self.reset()
+                return True
+        else:
+            self.idle_since = None
+        if mode == "vr" and phone == "2":
+            if self.lost_since is None:
+                self.lost_since = now
+            if now - self.lost_since >= self.LOST_SECS:
+                self.last_close = now; self.reset()
+                return True
+        else:
+            self.lost_since = None
+        return False
 
 
 def menu_model(s):
@@ -116,8 +198,13 @@ def menu_model(s):
         {"kind": "item", "id": ID_CLOSE if up else ID_OPEN, "label": "Fechar SteamVR" if up else "Abrir SteamVR agora", "enabled": True},
         {"kind": "item", "id": ID_AUTO, "label": "Abrir o SteamVR sozinho quando o celular conectar", "enabled": True,
          "checked": not s["paused"]},
+        {"kind": "item", "id": ID_AUTOCLOSE, "label": "Fechar o SteamVR sozinho quando não estiver em uso", "enabled": True,
+         "checked": s.get("auto_close", True)},
+        {"kind": "sep"},
         {"kind": "item", "id": ID_NEEDPHONE, "enabled": not up, "checked": s["need_phone"],
          "label": "Só criar o headset com o celular conectado" + ("" if not up else "  (feche o SteamVR para mudar)")},
+        {"kind": "item", "id": ID_ALLOWPRIMARY, "enabled": not up, "checked": s.get("allow_primary", False),
+         "label": "Usar o monitor principal se não houver monitor virtual" + ("" if not up else "  (feche o SteamVR para mudar)")},
         {"kind": "item", "id": ID_WEB, "label": "Abrir painel WEB no navegador", "enabled": bool(up and s.get("mode") in ("vr", "nohmd"))},
         {"kind": "sep"},
         {"kind": "item", "id": ID_STARTUP, "label": "Iniciar com o Windows", "enabled": True, "checked": s["autostart"]},
@@ -200,6 +287,7 @@ def default_hooks(watcher, log):
     return {
         "settings_path": vrsettings_path,
         "status_path": lambda: os.path.join(appdir(), "status.ini"),
+        "prefs_path": lambda: os.path.join(appdir(), "tray.json"),
         "autostart_get": autostart_enabled,
         "autostart_set": autostart_set,
         "open_steamvr": watcher.launch_now,
@@ -337,20 +425,37 @@ if IS_WIN:
             self.icon_added = False
             self.notes = deque()
             self.lock = threading.Lock()
+            self.prefs = load_prefs(self.h["prefs_path"]())
+            self.closer = IdleCloser()
+            self.comp_probe = W.ProcessProbe("vrcompositor.exe", 2.0)
             self._proc = WNDPROC(self._wndproc)                # referencia viva (senao o GC derruba o callback)
 
         # --- estado
         def snapshot(self, full=False):
             """Leve (usado a cada 2 s): so o que a bandeja precisa para o icone. full=True (so ao abrir o menu) tambem le o
-            steamvr.vrsettings e consulta o inicio automatico (schtasks cria um processo: nunca no ciclo periodico)."""
+            steamvr.vrsettings e consulta o inicio automatico (a chave Run) - nunca no ciclo periodico."""
             up = bool(self.w.probe.up())
             st = read_status(self.h["status_path"]()) if up else {}
-            l1, l2, icon = describe(up, st, self.w.phone_recent(), self.w.paused)
-            snap = {"steamvr_up": up, "mode": st.get("mode"), "line1": l1, "line2": l2, "icon": icon, "paused": self.w.paused}
+            l1, l2, icon = describe(up, st, self.w.phone_recent(), self.w.paused, self.w.waiting)
+            snap = {"steamvr_up": up, "mode": st.get("mode"), "phone": st.get("phone"), "line1": l1, "line2": l2, "icon": icon,
+                    "paused": self.w.paused, "auto_close": self.prefs.get("auto_close", True)}
             if full:
-                snap["need_phone"] = read_need_phone(self.h["settings_path"]())
+                path = self.h["settings_path"]()
+                snap["need_phone"] = read_need_phone(path)
+                snap["allow_primary"] = read_allow_primary(path)
                 snap["autostart"] = bool(self.h["autostart_get"]())
             return snap
+
+        def check_idle(self, s):
+            """Fecha o SteamVR que ninguem usa (so a cada 2 s, junto com o refresh do icone)."""
+            try:
+                comp = bool((self.h.get("compositor_up") or self.comp_probe.up)()) if s["steamvr_up"] else False
+                if self.closer.update(time.monotonic(), s["steamvr_up"], s["mode"], s.get("phone"), comp, s["auto_close"]):
+                    self.log("SteamVR sem uso (%s): fechando sozinho" % s["mode"])
+                    self.notify("StormVR", "SteamVR fechado: não estava em uso")
+                    self.h["close_steamvr"]()
+            except Exception as e:
+                self.log("Erro ao checar o SteamVR sem uso: %s" % e)
 
         # --- icone
         def _icon(self, state):
@@ -440,6 +545,17 @@ if IS_WIN:
                     path = self.h["settings_path"]()
                     write_need_phone(path, not read_need_phone(path))
                     self.log("hmd_need_phone = %s (vale no proximo inicio do SteamVR)" % read_need_phone(path))
+                elif cmd == ID_AUTOCLOSE:
+                    self.prefs["auto_close"] = not self.prefs.get("auto_close", True)
+                    save_prefs(self.h["prefs_path"](), self.prefs)
+                    self.closer.reset()
+                    self.log("Fechar o SteamVR sozinho quando nao estiver em uso: %s" % ("ligado" if self.prefs["auto_close"] else "DESLIGADO"))
+                elif cmd == ID_ALLOWPRIMARY:
+                    if self.snapshot()["steamvr_up"]:
+                        return
+                    path = self.h["settings_path"]()
+                    write_bool(path, "hmd_allow_primary", not read_allow_primary(path))
+                    self.log("hmd_allow_primary = %s (vale na proxima abertura do SteamVR)" % read_allow_primary(path))
                 elif cmd == ID_WEB:
                     self.h["open_url"](WEB_URL)
                 elif cmd == ID_STARTUP:
@@ -463,7 +579,7 @@ if IS_WIN:
                         self.show_menu()
                     return 0
                 if msg == WM_TIMER:
-                    self.refresh()
+                    self.check_idle(self.refresh())
                     return 0
                 if msg == WM_NOTIFYQ:
                     self._flush_notes()
@@ -530,6 +646,8 @@ def main():
         return 0
     log("StormVR (bandeja) iniciado")
     watcher = W.Watcher(args, log)
+    # so abre o SteamVR quando o headset poderia ser criado: monitor virtual presente (ou uso do monitor principal autorizado)
+    watcher.ready_check = lambda: W.has_virtual_monitor() or read_allow_primary(vrsettings_path())
     app = TrayApp(watcher, log)
     watcher.on_launch = lambda ip: app.notify("StormVR", "Celular conectado (%s): abrindo o SteamVR" % ip)
     watcher.start()

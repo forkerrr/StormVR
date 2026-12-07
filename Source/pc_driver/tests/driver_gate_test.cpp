@@ -138,6 +138,13 @@ static bool WaitStatus(const char* key, const char* want, int ms) {
     return false;
 }
 
+static int AttachedMonitors() {     // quantos monitores estao na area de trabalho (mesma ideia do driver)
+    int n = 0; DISPLAY_DEVICEA dd = {}; dd.cb = sizeof(dd);
+    for (DWORD i = 0; EnumDisplayDevicesA(nullptr, i, &dd, 0); ++i)
+        if ((dd.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP) && !(dd.StateFlags & DISPLAY_DEVICE_MIRRORING_DRIVER)) ++n;
+    return n;
+}
+
 static int g_fail = 0;
 static void Check(const char* name, bool ok) { std::printf("  %s  %s\n", ok ? "PASS" : "FAIL", name); if (!ok) ++g_fail; std::fflush(stdout); }
 static bool HasHmd(const std::vector<int>& c) { for (int x : c) if (x == TrackedDeviceClass_HMD) return true; return false; }
@@ -164,12 +171,13 @@ int main(int argc, char** argv) {
 
     MockContext ctx;
     ctx.st.b["config_overlay"] = false; ctx.st.b["web_autostart"] = false;      // nao abrir app de config / painel web no teste
-    ctx.st.b["hmd_make_primary"] = false; ctx.st.b["hmd_force_fs"] = false;    // nao mexer nos monitores da maquina de teste
+    ctx.st.b["hmd_primary_monitor"] = false; ctx.st.b["hmd_force_fs"] = false;    // nao mexer nos monitores da maquina de teste
+    if (sc != 5) ctx.st.b["hmd_allow_primary"] = true;     // o servidor de teste so tem o monitor principal: autoriza usa-lo (cenario 5 testa a recusa)
     if (sc == 3) ctx.st.b["hmd_need_phone"] = false;
     if (sc == 4) ctx.st.b["hmd_enabled"] = false;
 
     FakePhone phone;
-    if (sc == 2) { phone.Start(); std::this_thread::sleep_for(std::chrono::milliseconds(300)); }
+    if (sc == 2 || sc == 5) { phone.Start(); std::this_thread::sleep_for(std::chrono::milliseconds(300)); }
 
     const int threadsBefore = ThreadCount();
     const ULONG timerBefore = TimerResolution100ns();
@@ -204,6 +212,16 @@ int main(int argc, char** argv) {
         std::printf("  (resolucao do timer: antes %lu -> depois %lu, em unidades de 100 ns)\n", timerBefore, TimerResolution100ns());
     } else if (sc == 3) {
         Check("hmd_need_phone=false: headset criado mesmo sem celular (comportamento antigo)", hmds == 1);
+    } else if (sc == 5) {
+        const int mons = AttachedMonitors();
+        std::printf("  (monitores na area de trabalho: %d)\n", mons);
+        if (mons == 1) {
+            Check("SO monitor principal + celular transmitindo: headset NAO e criado (nao cobre a tela)", hmds == 0);
+            { auto st = ReadStatus(); Check("status.ini diz mode=idle e reason=monitor", st["mode"] == "idle" && st["reason"] == "monitor"); }
+            Check("SO monitor principal: a porta UDP da pose foi solta", CanBindUdp(KBT_PORT_HEAD));
+        } else {
+            std::printf("  (cenario 5 so se aplica com 1 monitor; esta maquina tem %d: ignorado)\n", mons);
+        }
     } else if (sc == 4) {
         Check("hmd_enabled=false: sem headset", hmds == 0);
         Check("hmd_enabled=false: status.ini diz mode=nohmd", WaitStatus("mode", "nohmd", 1000));

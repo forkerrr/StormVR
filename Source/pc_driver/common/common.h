@@ -348,7 +348,11 @@ inline const FloatSetting kPos6Scale = { "pos6_scale", 1.0f, 0.25f, 3.0f };
 inline const FloatSetting kArmSimpleElbow = { "arm_simple_elbow", 0.28f, 0.00f, 0.70f };  // modo simples: quanto o COTOVELO (centro da esfera) fica abaixo do ombro (m)
 inline const FloatSetting kHandsSmooth   = { "hands_smooth", 45.f, 0.f, 100.f };    // suavizacao da POSICAO das maos rastreadas (%); 0 = sem filtro
 inline const BoolSetting  kHeadFlip  = { "head_flip_180", false };            // gira a cabeca 180 graus no eixo da frente (corrige "de cabeca pra baixo")
-inline const BoolSetting  kMakePrimary = { "hmd_make_primary", true };           // torna o monitor do headset o principal do Windows enquanto o SteamVR estiver aberto                 // mantem a janela do compositor em tela cheia (anti erro -202)
+inline const BoolSetting  kMakePrimary = { "hmd_primary_monitor", false };         // torna o monitor do headset o principal do Windows enquanto o SteamVR esta aberto.
+                                                                                  // DESLIGADO por padrao: o Windows refaz TODOS os monitores (as telas apagam ao abrir e ao fechar).
+                                                                                  // Chave nova (a antiga era hmd_make_primary, ligada): ignora o valor que ficou salvo.
+inline const BoolSetting  kAllowPrimary = { "hmd_allow_primary", false };         // false = sem monitor virtual (so existe o principal) NAO cria o headset: a tela cheia do VR
+                                                                                  // cobriria o seu monitor. true = usa o monitor principal mesmo assim (quem transmite o monitor real).
 
 // ---- Arm Model: resolvedor compartilhado (driver e previa do menu usam o MESMO codigo)
 struct ArmParams { double upper = .30, fore = .32, shX = .17, shDrop = .20, bendUp = .35, bendDown = .55, sideReach = .6, torso = .25, reach = 1.0; };
