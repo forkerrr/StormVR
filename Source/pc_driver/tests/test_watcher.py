@@ -122,6 +122,36 @@ try:
     w2.stop(); kill_fake()
 finally:
     w.terminate(); kill_fake(); shutil.rmtree(tmp, ignore_errors=True)
+# ---- descoberta na rede: o app do celular pergunta "STORMVR?" por broadcast e o PC responde com nome e portas
+import json as _json
+sys.path.insert(0, os.path.join(HERE, "..", "watcher"))
+import stormvr_watcher as _W
+dlogs = []
+disc = _W.DiscoveryResponder(lambda m: dlogs.append(m), port=15560, pose_port=5556, web_port=8787, name="PC-DE-TESTE")
+disc.start(); time.sleep(0.5)
+def ask(payload, wait=1.0):
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(wait)
+    try:
+        s.sendto(payload, ("127.0.0.1", 15560))
+        return s.recvfrom(512)[0]
+    except socket.timeout:
+        return None
+    finally:
+        s.close()
+r = ask(b"STORMVR?")
+ok = bool(r) and r.startswith(b"STORMVR!")
+info = _json.loads(r[8:]) if ok else {}
+check("descoberta: 'STORMVR?' recebe 'STORMVR!' com nome e portas", ok and info == {"v": 1, "name": "PC-DE-TESTE", "pose": 5556, "web": 8787})
+check("descoberta: pergunta desconhecida e ignorada (sem resposta)", ask(b"qualquer coisa", 0.6) is None)
+got = sum(1 for _ in range(30) if ask(b"STORMVR?", 0.05))
+check("descoberta: limita a 10 respostas por segundo (recebeu %d de 30 perguntas seguidas)" % got, 1 <= got <= 12)
+disc.stop()
+sock_free = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+try: sock_free.bind(("0.0.0.0", 15560)); freed = True
+except OSError: freed = False
+finally: sock_free.close()
+check("descoberta: parar libera a porta e a thread termina", freed and not disc._thread.is_alive())
+
 print("\n--- log do watcher ---"); print("\n".join(logs))
 print("\nRESULTADO:", "TUDO OK" if all(results) and results else "FALHOU")
 sys.exit(0 if all(results) and results else 1)

@@ -38,6 +38,9 @@ Check "driver antigo drivers\keyboardtouch foi APAGADO sozinho" (-not (Test-Path
 Check "driver de outra pessoa (drivers\outro) nao foi tocado" ((Get-Content "$fake1\drivers\outro\x.txt") -eq 'nao mexer')
 $run = (Get-ItemProperty $runKey -Name StormVR -ErrorAction SilentlyContinue).StormVR
 Check "inicio com o Windows ligado (chave Run) aponta para o Python embutido e a bandeja" ($run -and $run -like '*python\pythonw.exe*' -and $run -like '*stormvr_tray.py*')
+$fwName = 'StormVR (bandeja e painel WEB)'
+function FwRule { return ((netsh advfirewall firewall show rule name="$fwName" 2>&1 | Out-String) -match 'Rule Name|Nome da Regra') }
+Check "regra de firewall criada para o Python embutido (a bandeja e o painel nao pedem permissao ao Windows)" (FwRule)
 foreach ($n in 'StormVR (bandeja).lnk', 'StormVR Gamepad.lnk', 'Pasta do StormVR.lnk', 'LEIA-ME.lnk', 'Desinstalar o StormVR.lnk') {
     Check "atalho no Menu Iniciar: $n" (Test-Path "$startMenu\$n")
 }
@@ -112,6 +115,7 @@ Check "drivers\stormvr foi apagado, SteamVR\drivers continua" ((-not (Test-Path 
 Check "atalhos do Menu Iniciar removidos" (WaitGone $startMenu 20)
 Check "inicio com o Windows removido (chave Run)" (-not (Get-ItemProperty $runKey -Name StormVR -ErrorAction SilentlyContinue))
 Check "removido de Aplicativos e recursos" (-not (Test-Path $uninstKey))
+Check "regra de firewall removida ao desinstalar" (-not (FwRule))
 
 # ------------------------------------------------------------ limpeza do que o teste criou fora da pasta temporaria
 if ($hadKey) { if ($oldPath) { Set-ItemProperty -Path $steamKey -Name SteamPath -Value $oldPath } } else { Remove-Item $steamKey -Recurse -Force -ErrorAction SilentlyContinue }

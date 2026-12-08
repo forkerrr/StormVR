@@ -651,9 +651,12 @@ def main():
     app = TrayApp(watcher, log)
     watcher.on_launch = lambda ip: app.notify("StormVR", "Celular conectado (%s): abrindo o SteamVR" % ip)
     watcher.start()
+    discovery = W.DiscoveryResponder(log)          # o app do celular acha este PC sozinho (sem digitar o IP)
+    discovery.start()
     try:
         app.run()
     finally:
+        discovery.stop()
         watcher.stop()
         lock.close()
         log("StormVR (bandeja) encerrado")

@@ -124,7 +124,12 @@ public class MoonlightSession implements NvConnectionListener, PerfOverlayListen
     // ---- NvConnectionListener
     @Override public void stageStarting(String stage) { ev.onStatus("Iniciando: " + stage); }
     @Override public void stageComplete(String stage) { }
-    @Override public boolean stageFailed(String stage, int portFlags, int errorCode) { ev.onStatus("Falha em " + stage + " (código " + errorCode + ")"); return false; }
+    @Override public boolean stageFailed(String stage, int portFlags, int errorCode) {
+        // 403 = o Apollo recusou por falta de permissao: a explicacao ja foi mostrada por displayMessage, nao a apague com o codigo cru
+        if (errorCode == 403 && lastMessage != null && !lastMessage.isEmpty()) ev.onStatus(lastMessage);
+        else ev.onStatus("Falha em " + stage + " (código " + errorCode + ")");
+        return false;
+    }
     @Override public void connectionStarted() { startKeepAlive(); ev.onStarted(); }
     @Override public void connectionTerminated(int errorCode) { if (!stopped) ev.onEnded(errorCode, lastMessage); }
     @Override public void connectionStatusUpdate(int connectionStatus) { }

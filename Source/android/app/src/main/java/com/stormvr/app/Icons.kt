@@ -9,12 +9,12 @@ import android.graphics.RectF
 import android.graphics.drawable.Drawable
 
 enum class Icon {
-    HEADSET, SABER, GAMEPAD, CAST, MONITOR, APPS, SETTINGS, HEART, WIFI, LOCK, COMPASS, PIN, SLIDERS, PEN, TARGET, BUTTONS,
+    HEADSET, SABER, GAMEPAD, PHONE, CAST, MONITOR, APPS, SETTINGS, HEART, WIFI, LOCK, COMPASS, PIN, SLIDERS, PEN, TARGET, BUTTONS,
     GLOBE, HEADPHONES, PERSON, CAMERA, MUSIC, CHECK, WARN, CLOSE, MENU, HOME, CHEVRON, BACK;
 
     companion object {
         private val MAP: Map<String, Icon> = mapOf(
-            "🥽" to Icon.HEADSET, "⚔" to Icon.SABER, "🕹" to Icon.GAMEPAD, "🎮" to Icon.GAMEPAD, "📺" to Icon.CAST, "🖥" to Icon.MONITOR,
+            "🥽" to Icon.HEADSET, "⚔" to Icon.SABER, "🕹" to Icon.PHONE, "🎮" to Icon.GAMEPAD, "📺" to Icon.CAST, "🖥" to Icon.MONITOR,
             "📱" to Icon.APPS, "⚙" to Icon.SETTINGS, "💜" to Icon.HEART, "📡" to Icon.WIFI, "📶" to Icon.WIFI, "🔐" to Icon.LOCK,
             "🧭" to Icon.COMPASS, "🔭" to Icon.COMPASS, "📍" to Icon.PIN, "🎚" to Icon.SLIDERS, "📐" to Icon.SLIDERS, "✒" to Icon.PEN,
             "✏" to Icon.PEN, "🎯" to Icon.TARGET, "🔘" to Icon.BUTTONS, "🌐" to Icon.GLOBE, "🎧" to Icon.HEADPHONES, "🧍" to Icon.PERSON,
@@ -48,6 +48,7 @@ class IconDrawable(private val icon: Icon, color: Int, private val stroke: Float
         style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; this.color = color
     }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; this.color = color }
+    private val blade = Paint(fill).apply { style = Paint.Style.STROKE; strokeWidth = 3.4f; strokeCap = Paint.Cap.ROUND }   // lamina do sabre (criado uma vez, nao a cada draw)
 
     override fun draw(canvas: Canvas) {
         val b = bounds
@@ -78,14 +79,18 @@ class IconDrawable(private val icon: Icon, color: Int, private val stroke: Float
                 c.drawLine(6.5f, 7f, 7.5f, 4.8f, line); c.drawLine(17.5f, 7f, 16.5f, 4.8f, line)
             }
             Icon.SABER -> {
-                c.drawLine(8f, 16f, 19.5f, 4.5f, line)
-                c.drawLine(5f, 14f, 10f, 19f, line)
-                c.drawLine(3.5f, 20.5f, 6.5f, 17.5f, line)
+                c.drawLine(10f, 14f, 19f, 5f, blade)                       // lamina grossa
+                c.drawLine(6.4f, 13.2f, 10.8f, 17.6f, line)                // guarda
+                c.drawLine(8.6f, 15.4f, 4.6f, 19.4f, line)                 // punho
             }
             Icon.GAMEPAD -> {
                 rr(c, 2.5f, 7.5f, 21.5f, 17.5f, 5f)
                 c.drawLine(8f, 10.4f, 8f, 14.6f, line); c.drawLine(5.9f, 12.5f, 10.1f, 12.5f, line)
                 c.drawCircle(15.5f, 11.3f, 1.15f, fill); c.drawCircle(18.2f, 13.8f, 1.15f, fill)
+            }
+            Icon.PHONE -> {
+                rr(c, 6.5f, 2.5f, 17.5f, 21.5f, 3f)
+                c.drawLine(10.5f, 18.5f, 13.5f, 18.5f, line)
             }
             Icon.CAST -> {
                 rr(c, 3f, 4.5f, 21f, 16f, 2.5f)
@@ -190,8 +195,8 @@ class IconDrawable(private val icon: Icon, color: Int, private val stroke: Float
         }
     }
 
-    override fun setAlpha(alpha: Int) { line.alpha = alpha; fill.alpha = alpha }
-    override fun setColorFilter(colorFilter: ColorFilter?) { line.colorFilter = colorFilter; fill.colorFilter = colorFilter }
+    override fun setAlpha(alpha: Int) { line.alpha = alpha; fill.alpha = alpha; blade.alpha = alpha }
+    override fun setColorFilter(colorFilter: ColorFilter?) { line.colorFilter = colorFilter; fill.colorFilter = colorFilter; blade.colorFilter = colorFilter }
     @Suppress("OVERRIDE_DEPRECATION")
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }

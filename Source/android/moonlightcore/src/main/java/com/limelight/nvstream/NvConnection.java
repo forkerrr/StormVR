@@ -410,7 +410,14 @@ public class NvConnection {
                         context.connListener.stageComplete(appName);
                     } catch (HostHttpResponseException e) {
                         e.printStackTrace();
-                        context.connListener.displayMessage(e.getMessage());
+                        String msg = e.getMessage();
+                        if (e.getErrorCode() == 403) {
+                            // Apollo: so o PRIMEIRO aparelho pareado recebe todas as permissoes; os demais so podem listar apps
+                            msg = "O Apollo recusou iniciar o app (403): este aparelho nao tem a permissao \"Launch Apps\". " +
+                                  "No PC abra o Apollo > Clients, escolha este aparelho e marque Launch Apps " +
+                                  "(e Mouse/Keyboard/Controller input, se for usar).";
+                        }
+                        context.connListener.displayMessage(msg);
                         retry = context.connListener.stageFailed(appName, 0, e.getErrorCode());
                         if (!retry) {
                             return;

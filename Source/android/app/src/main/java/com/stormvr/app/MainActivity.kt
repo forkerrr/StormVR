@@ -29,6 +29,7 @@ class MainActivity : Activity() {
     private lateinit var btn6: Button
     private lateinit var btnStart: Button
     private lateinit var tvHint: TextView
+    private lateinit var btnFind: Button
     private lateinit var dot: View
     private lateinit var tvStatus: TextView
     private val ui = Handler(Looper.getMainLooper())
@@ -47,6 +48,7 @@ class MainActivity : Activity() {
     }
 
     override fun onResume() {
+        if (!autoSearched && prefs.host.isBlank()) { autoSearched = true; ui.post { findPc(false) } }   // primeira vez: acha o PC sozinho
         super.onResume(); ui.post(poll)
         BtForward.host = prefs.host; BtForward.enabled = prefs.btForward
         if (prefs.btForward) ControllerHub.start(this)
@@ -84,7 +86,9 @@ class MainActivity : Activity() {
         conn.addView(statusRow)
         conn.addView(Ui.label(c, "IP do PC (onde roda o SteamVR)", 12.5f, Ui.MUTED))
         etHost = Ui.input(c, "ex.: 192.168.100.108", prefs.host)
-        conn.addView(etHost, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+        conn.addView(etHost, LinearLayout.LayoutParams(-1, -2))
+        btnFind = Ui.button(c, "Procurar PC na rede") { findPc(true) }
+        conn.addView(btnFind, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(10) })
         conn.addView(Ui.label(c, "Rastreamento da cabeça", 12.5f, Ui.MUTED))
         val seg = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
         btn3 = Ui.button(c, "3DoF") { setMode(false) }
@@ -116,6 +120,37 @@ class MainActivity : Activity() {
         prefs.sixDof = six
         if (six && PoseService.State.running) stopService3dof()          // 6DoF usa a câmera (tela do app); o serviço 3DoF não pode continuar junto
         refreshMode()
+    }
+
+    private var finding = false
+    private var autoSearched = false
+
+    /** Acha o PC pela rede (o StormVR do PC responde a um broadcast): sem digitar IP. [manual] = o usuário tocou no botão. */
+    private fun findPc(manual: Boolean) {
+        if (finding) return
+        finding = true
+        btnFind.isEnabled = false; btnFind.text = "Procurando…"
+        Thread {
+            val pcs = Discovery.find()
+            runOnUiThread {
+                finding = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                btnFind.isEnabled = true; btnFind.text = "Procurar PC na rede"
+                when {
+                    pcs.isEmpty() -> if (manual) Toast.makeText(this,
+                        "Nenhum PC encontrado. Confira se o StormVR está aberto no PC (ícone na bandeja) e se os dois estão no mesmo Wi-Fi.", Toast.LENGTH_LONG).show()
+                    pcs.size == 1 -> useHost(pcs[0])
+                    else -> android.app.AlertDialog.Builder(this).setTitle("Escolha o PC")
+                        .setItems(pcs.map { "${it.name}  (${it.ip})" }.toTypedArray()) { _, i -> useHost(pcs[i]) }.show()
+                }
+            }
+        }.start()
+    }
+
+    private fun useHost(pc: FoundPc) {
+        etHost.setText(pc.ip); prefs.host = pc.ip
+        if (prefs.port != pc.pose) prefs.port = pc.pose
+        Toast.makeText(this, "PC encontrado: ${pc.name}", Toast.LENGTH_SHORT).show()
     }
 
     private var lastModeKey = ""

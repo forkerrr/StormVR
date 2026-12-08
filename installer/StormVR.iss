@@ -68,7 +68,13 @@ Name: "{autodesktop}\StormVR"; Filename: "{app}\python\pythonw.exe"; Parameters:
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "StormVR"; ValueData: """{app}\python\pythonw.exe"" ""{app}\watcher\stormvr_tray.py"""; Flags: uninsdeletevalue; Tasks: autostart
 
 [Run]
+; Firewall: libera a bandeja/Python embutido so em redes privadas e de dominio (descoberta do PC pelo celular e painel WEB). Sem isso o Windows pergunta.
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""StormVR (bandeja e painel WEB)"""; Flags: runhidden; StatusMsg: "Configurando o firewall..."
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""StormVR (bandeja e painel WEB)"" dir=in action=allow program=""{app}\python\pythonw.exe"" enable=yes profile=private,domain"; Flags: runhidden
 Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\watcher\stormvr_tray.py"""; WorkingDir: "{app}\watcher"; Description: "Abrir o StormVR agora"; Flags: nowait postinstall skipifsilent runasoriginaluser
+
+[UninstallRun]
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""StormVR (bandeja e painel WEB)"""; Flags: runhidden; RunOnceId: "RemoverRegraFirewall"
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"

@@ -26,6 +26,13 @@ Requisito: Microsoft Visual C++ Redistributable 2015-2022 (x64), o mesmo que o d
 - Testes automáticos num Windows real a cada alteração: driver, watcher, bandeja e o próprio instalador (instalar, atualizar com
   tudo aberto, detectar outra biblioteca do Steam, desinstalar).
 
+## Novidades desta versão
+- **Sem tela preta** ao abrir/fechar o headset: o driver não reorganiza mais os monitores do Windows (a troca do monitor principal agora é opcional).
+- **Nunca cobre o seu monitor:** sem monitor virtual do Apollo o headset não é criado, e a bandeja espera o monitor aparecer para abrir o SteamVR.
+- **SteamVR sem uso fecha sozinho** (some a presença "SteamVR" no Discord); nunca mexe em quem usa outro headset.
+- **App do celular novo** (visual redesenhado, ícones, tela inicial mais direta) e **acha o PC sozinho**, sem digitar IP.
+- **Erro 403 do Apollo** agora explica a causa (falta a permissão "Launch Apps" para o aparelho em Apollo > Clients).
+
 ## Ordem de uso
 Inicie o rastreamento no app do celular **antes** do SteamVR (com a bandeja ligada o SteamVR abre sozinho). Se o SteamVR já estiver
 aberto sem headset, feche-o e reinicie o rastreamento no app. Para o comportamento antigo, desmarque "Só criar o headset com o

@@ -139,6 +139,79 @@ class ProcessProbe:
         return self._val
 
 
+DISCOVERY_PORT = 5559
+DISCOVERY_QUERY = b"STORMVR?"
+DISCOVERY_REPLY = b"STORMVR!"
+
+
+class DiscoveryResponder:
+    """Responde 'quem e StormVR?' na rede local: o app do celular manda um broadcast UDP e acha o PC sozinho (nada de digitar IP).
+    Pergunta:  STORMVR?      Resposta (unicast para quem perguntou):  STORMVR!{"v":1,"name":"<PC>","pose":5556,"web":8787}
+    Uma thread dormindo em recvfrom (acorda 1x/s para poder parar); responde no maximo 10 vezes por segundo (ignora o resto)."""
+
+    def __init__(self, log, port=DISCOVERY_PORT, pose_port=5556, web_port=8787, name=None):
+        self.log, self.port, self.pose_port, self.web_port = log, port, pose_port, web_port
+        self.name = name or socket.gethostname()
+        self.stop_evt = threading.Event()
+        self._thread = None
+        self.answered = 0
+
+    def reply_for(self, data):
+        if data.strip() != DISCOVERY_QUERY:
+            return None
+        import json
+        body = json.dumps({"v": 1, "name": self.name, "pose": self.pose_port, "web": self.web_port}, ensure_ascii=True, separators=(",", ":"))
+        return DISCOVERY_REPLY + body.encode("ascii")
+
+    def start(self):
+        self._thread = threading.Thread(target=self._run, name="stormvr-discovery", daemon=True)
+        self._thread.start()
+
+    def stop(self, timeout=3.0):
+        self.stop_evt.set()
+        if self._thread is not None:
+            self._thread.join(timeout)
+
+    def _run(self):
+        sock = None
+        window_start, count = time.monotonic(), 0
+        try:
+            while not self.stop_evt.is_set():
+                if sock is None:
+                    try:
+                        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                        sock.bind(("0.0.0.0", self.port))
+                        sock.settimeout(1.0)
+                    except OSError as e:
+                        if sock is not None:
+                            sock.close(); sock = None
+                        self.log("Descoberta: nao consegui abrir a porta %d (%s); tentando de novo em 10 s" % (self.port, e))
+                        self.stop_evt.wait(10.0)
+                        continue
+                try:
+                    data, addr = sock.recvfrom(256)
+                except socket.timeout:
+                    continue
+                except OSError:
+                    sock.close(); sock = None
+                    continue
+                now = time.monotonic()
+                if now - window_start >= 1.0:
+                    window_start, count = now, 0
+                reply = self.reply_for(data)
+                if reply is None or count >= 10:
+                    continue
+                count += 1
+                try:
+                    sock.sendto(reply, addr)
+                    self.answered += 1
+                except OSError:
+                    pass
+        finally:
+            if sock is not None:
+                sock.close()
+
+
 def has_virtual_monitor():
     """True se existe algum monitor na area de trabalho alem do principal (o monitor virtual do Apollo, ou um segundo monitor).
     Fora do Windows devolve True. Mesma regra do driver: o headset nunca e criado sobre o monitor principal sem autorizacao."""
