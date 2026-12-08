@@ -1,7 +1,10 @@
 # StormVR (fork do forkerrr)
 
-Instalador do **PC** (driver do SteamVR, bandeja, watcher, painel WEB e StormVR Gamepad). Para o app do **celular** use os APKs da
-[release original v0.4](https://github.com/oluke0f-art/StormVR/releases/tag/v0.4) (este fork ainda não gera APK).
+Instalador do **PC** (driver do SteamVR, bandeja, watcher, painel WEB e StormVR Gamepad).
+
+**App do celular (novo visual):** por enquanto o APK fica em *Actions → Build Android → Artifacts → StormVR-apk* (build de depuração; ao
+atualizar para um APK mais novo desinstale o anterior). Se o seu celular tem o app do projeto original, desinstale-o antes: as assinaturas
+são diferentes. Os APKs do projeto original continuam na [release v0.4](https://github.com/oluke0f-art/StormVR/releases/tag/v0.4).
 
 ## Como instalar
 Baixe o **`StormVR-Setup-….exe`** e dê dois cliques. Pronto:

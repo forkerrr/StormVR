@@ -78,7 +78,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { $fail++ }
             Write-Host "=== cenario $s ==="; Write-Host $o
             $esc = $o -replace '%','%25' -replace "`r",'' -replace "`n",'%0A'
-            Write-Host "::notice title=Driver, cenario $s (Windows)::$esc"
+            Write-Host "::notice title=Driver - cenario $s (Windows)::$esc"
           }
           if ($fail -ne 0) { throw "$fail cenario(s) falharam" }
 
