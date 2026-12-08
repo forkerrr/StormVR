@@ -72,15 +72,14 @@ jobs:
         run: |
           $dll = (Resolve-Path "Source/pc_driver/package/stormvr/bin/win64/driver_stormvr.dll").Path
           $exe = (Resolve-Path "build/Release/driver_gate_test.exe").Path
-          $all = ""; $fail = 0
+          $fail = 0
           foreach ($s in 1,2,3,4,5) {
             $o = & $exe $s $dll 2>&1 | Out-String
             if ($LASTEXITCODE -ne 0) { $fail++ }
             Write-Host "=== cenario $s ==="; Write-Host $o
-            $all += "=== cenario $s ===`n$o`n"
+            $esc = $o -replace '%','%25' -replace "`r",'' -replace "`n",'%0A'
+            Write-Host "::notice title=Driver, cenario $s (Windows)::$esc"
           }
-          $esc = $all -replace '%','%25' -replace "`r",'' -replace "`n",'%0A'
-          Write-Host "::notice title=Resultado do teste do driver (Windows)::$esc"
           if ($fail -ne 0) { throw "$fail cenario(s) falharam" }
 
       # ------------------------------------------------------------------ instalador (StormVR-Setup.exe)
