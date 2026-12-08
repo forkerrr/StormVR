@@ -6,6 +6,7 @@ mkdir -p shots; LOG=shots/_log.txt; : > "$LOG"
 APK=$(ls apk/*.apk | head -1); echo "apk: $APK" | tee -a "$LOG"
 adb root >/dev/null 2>&1; adb wait-for-device; sleep 2
 adb install -r -g "$APK" 2>&1 | tee -a "$LOG"
+adb shell settings put global hide_error_dialogs 1   # o emulador do CI e lento: sem os diálogos "X nao esta respondendo" por cima das telas
 adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0; adb shell settings put global animator_duration_scale 0
 adb shell wm size 2>&1 | tee -a "$LOG"
 adb shell settings put secure immersive_mode_confirmations confirmed   # sem o aviso "Viewing full screen" nas telas imersivas

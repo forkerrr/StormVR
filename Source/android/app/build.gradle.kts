@@ -11,11 +11,28 @@ android {
         applicationId = "com.stormvr.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.4.0"
+        // numero/nome da versao vem do CI (tag da release); localmente continuam 1 / 0.4.0. Cada release precisa de versionCode MAIOR para o Android aceitar atualizar por cima.
+        versionCode = (System.getenv("STORMVR_VERSION_CODE") ?: "1").toInt()
+        versionName = System.getenv("STORMVR_VERSION_NAME") ?: "0.4.0"
+    }
+    // Assinatura da release: so existe quando o CI recebe a chave dos segredos do repositorio (STORMVR_KEYSTORE). Sem ela a release sai com a chave de debug.
+    signingConfigs {
+        create("storm") {
+            val ks = System.getenv("STORMVR_KEYSTORE")
+            if (ks != null && File(ks).exists()) {
+                storeFile = File(ks)
+                storeType = "pkcs12"
+                storePassword = System.getenv("STORMVR_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("STORMVR_KEY_ALIAS") ?: "stormvr"
+                keyPassword = System.getenv("STORMVR_KEYSTORE_PASSWORD")
+            }
+        }
     }
     buildTypes {
-        release { isMinifyEnabled = false }
+        release {
+            isMinifyEnabled = false
+            signingConfig = if (System.getenv("STORMVR_KEYSTORE") != null) signingConfigs.getByName("storm") else signingConfigs.getByName("debug")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
