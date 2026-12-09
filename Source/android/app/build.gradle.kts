@@ -15,23 +15,26 @@ android {
         versionCode = (System.getenv("STORMVR_VERSION_CODE") ?: "1").toInt()
         versionName = System.getenv("STORMVR_VERSION_NAME") ?: "0.4.0"
     }
-    // Assinatura da release: so existe quando o CI recebe a chave dos segredos do repositorio (STORMVR_KEYSTORE). Sem ela a release sai com a chave de debug.
+    // Assinatura da release. Chave FIXA (keystore/stormvr-fork.p12, senha "stormvr-fork") para que cada versao possa ATUALIZAR a anterior sem
+    // desinstalar. Ela e publica: serve para manter a assinatura estavel, nao para provar autoria. O CI usa outra chave se receber uma
+    // nos segredos do repositorio (STORMVR_KEYSTORE + STORMVR_KEYSTORE_PASSWORD).
     signingConfigs {
         create("storm") {
-            val ks = System.getenv("STORMVR_KEYSTORE")
-            if (ks != null && File(ks).exists()) {
-                storeFile = File(ks)
+            val envKs = System.getenv("STORMVR_KEYSTORE")
+            val ks = if (envKs != null && File(envKs).exists()) File(envKs) else rootProject.file("keystore/stormvr-fork.p12")
+            if (ks.exists()) {
+                storeFile = ks
                 storeType = "pkcs12"
-                storePassword = System.getenv("STORMVR_KEYSTORE_PASSWORD")
+                storePassword = System.getenv("STORMVR_KEYSTORE_PASSWORD") ?: "stormvr-fork"
                 keyAlias = System.getenv("STORMVR_KEY_ALIAS") ?: "stormvr"
-                keyPassword = System.getenv("STORMVR_KEYSTORE_PASSWORD")
+                keyPassword = System.getenv("STORMVR_KEYSTORE_PASSWORD") ?: "stormvr-fork"
             }
         }
     }
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = if (System.getenv("STORMVR_KEYSTORE") != null) signingConfigs.getByName("storm") else signingConfigs.getByName("debug")
+            signingConfig = if (signingConfigs.getByName("storm").storeFile != null) signingConfigs.getByName("storm") else signingConfigs.getByName("debug")
         }
     }
     compileOptions {

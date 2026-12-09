@@ -63,9 +63,9 @@ jobs:
           if [ -n "$KS_B64" ] && [ -n "$STORMVR_KEYSTORE_PASSWORD" ]; then
             echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/stormvr.p12"
             export STORMVR_KEYSTORE="$RUNNER_TEMP/stormvr.p12"
-            echo "assinatura: chave fixa dos segredos"
+            echo "assinatura: chave dos segredos do repositorio"
           else
-            echo "::warning title=Assinatura do APK::Sem chave fixa nos segredos (ANDROID_KEYSTORE_B64 / ANDROID_KEYSTORE_PASSWORD): o APK e assinado com a chave de depuracao deste build; para atualizar o app, desinstale o anterior."
+            echo "assinatura: chave fixa do repositorio (Source/android/keystore/stormvr-fork.p12)"
           fi
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then export STORMVR_VERSION_NAME="${GITHUB_REF_NAME#v}"; else export STORMVR_VERSION_NAME="dev"; fi
           export STORMVR_VERSION_CODE="$GITHUB_RUN_NUMBER"
@@ -78,6 +78,9 @@ jobs:
           name="StormVR-app-${GITHUB_REF_NAME//\//-}.apk"
           cp "$APK" "$GITHUB_WORKSPACE/$name"
           ( cd "$GITHUB_WORKSPACE" && sha256sum "$name" > "$name.sha256" && ls -la "$name" )
+          # confere com o que o Android vai ver: o certificado que assinou o APK
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs "$GITHUB_WORKSPACE/$name" > "$GITHUB_WORKSPACE/sig.log" 2>&1
+          python3 "$GITHUB_WORKSPACE/.github/scripts/annotate.py" "Assinatura do APK" "$GITHUB_WORKSPACE/sig.log" 0 14
           echo "RELEASE_APK=$GITHUB_WORKSPACE/$name" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
         with:

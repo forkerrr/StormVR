@@ -3,9 +3,9 @@
 Instalador do **PC** (driver do SteamVR, bandeja, watcher, painel WEB e StormVR Gamepad).
 
 **App do celular (novo visual):** o `StormVR-app-….apk` desta release. Instale no celular (o Android pede para permitir "instalar de fonte
-desconhecida"). Se você tem o app do projeto original, **desinstale-o antes**: as assinaturas são diferentes. Por enquanto o APK é assinado com
-uma chave gerada em cada build, então **para atualizar para uma versão mais nova, desinstale a anterior** (as configurações do app são perdidas).
-Os APKs do projeto original continuam na [release v0.4](https://github.com/oluke0f-art/StormVR/releases/tag/v0.4).
+desconhecida"). Se você tem o app do projeto original, **desinstale-o antes**: as assinaturas são diferentes. A partir desta versão o APK usa uma
+**chave fixa**, então as próximas versões atualizam **por cima**, sem perder as configurações. Os APKs do projeto original continuam na
+[release v0.4](https://github.com/oluke0f-art/StormVR/releases/tag/v0.4).
 
 ## Como instalar
 Baixe o **`StormVR-Setup-….exe`** e dê dois cliques. Pronto:
