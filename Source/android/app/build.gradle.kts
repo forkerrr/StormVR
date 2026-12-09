@@ -20,14 +20,17 @@ android {
     // nos segredos do repositorio (STORMVR_KEYSTORE + STORMVR_KEYSTORE_PASSWORD).
     signingConfigs {
         create("storm") {
-            val envKs = System.getenv("STORMVR_KEYSTORE")
+            // variavel de ambiente VAZIA (segredo que nao existe) conta como "nao definida"
+            fun env(name: String): String? = System.getenv(name)?.takeIf { it.isNotBlank() }
+            val envKs = env("STORMVR_KEYSTORE")
             val ks = if (envKs != null && File(envKs).exists()) File(envKs) else rootProject.file("keystore/stormvr-fork.p12")
             if (ks.exists()) {
+                val pass = if (envKs != null && File(envKs).exists()) env("STORMVR_KEYSTORE_PASSWORD") ?: "stormvr-fork" else "stormvr-fork"
                 storeFile = ks
                 storeType = "pkcs12"
-                storePassword = System.getenv("STORMVR_KEYSTORE_PASSWORD") ?: "stormvr-fork"
-                keyAlias = System.getenv("STORMVR_KEY_ALIAS") ?: "stormvr"
-                keyPassword = System.getenv("STORMVR_KEYSTORE_PASSWORD") ?: "stormvr-fork"
+                storePassword = pass
+                keyAlias = env("STORMVR_KEY_ALIAS") ?: "stormvr"
+                keyPassword = pass
             }
         }
     }
