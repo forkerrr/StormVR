@@ -37,6 +37,9 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            // So celulares ARM de 64 bits (todo celular com ARCore): as bibliotecas x86/x86_64 (OpenCV, MediaPipe) so servem em emulador e pesavam ~140 MB.
+            // O build de depuracao continua com todas, porque o emulador do CI e x86_64.
+            ndk { abiFilters += listOf("arm64-v8a") }
             signingConfig = if (signingConfigs.getByName("storm").storeFile != null) signingConfigs.getByName("storm") else signingConfigs.getByName("debug")
         }
     }
